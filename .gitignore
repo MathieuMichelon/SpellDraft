@@ -1,0 +1,24 @@
+# Godot 4
+.godot/
+*.translation
+export_credentials.cfg
+build/
+exports/
+# Poste de travail
+.local/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+# Secrets
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key
+*.pem
+*.keystore
+*.jks

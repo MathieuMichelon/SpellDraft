@@ -1,8 +1,24 @@
 # G5 · SpellDraft
 
-Nous sommes cinq amis en phase de conception. SpellDraft est le nom de travail d’un jeu d’arène 3D sur PC. Le projet Godot est vide. Il ne contient ni scène principale, ni personnage, ni réseau.
+Nous sommes cinq amis en phase de conception. SpellDraft est le nom de travail d’un jeu d’arène 3D sur PC. Ce premier prototype solo permet de tester les déplacements dans une carrière de cristaux. Le décor et les commandes sont provisoires. Les combats, la progression et le réseau restent à développer.
 
-**Pour ouvrir le projet sur un poste déjà équipé**, double-cliquer sur `Ouvrir-Godot.cmd`. On doit voir l’éditeur Godot 4.8 avec une scène vide. Une demande de scène principale en appuyant sur F5 est normale à ce stade. Ne rien créer pour ce contrôle.
+**Pour jouer sur un poste déjà équipé**, double-cliquer sur [Lancer-SpellDraft.cmd](Lancer-SpellDraft.cmd). Pour ouvrir le projet dans Godot 4.8, utiliser `Ouvrir-Godot.cmd` puis appuyer sur F5.
+
+| Action | Commande |
+| --- | --- |
+| Courir | ZQSD, WASD ou flèches |
+| Marcher | Maintenir Maj en se déplaçant |
+| Sauter | Espace |
+| Rouler | E ou clic droit, dans la direction du mouvement ou du regard |
+| Revenir au centre | R |
+| Pause et aide | Échap ou bouton de pause |
+| Plein écran | F11 |
+
+### Essai en une minute
+
+Courir en diagonale puis sauter. Le cercle turquoise doit rester au sol à la verticale du mage. Essayer de rouler en l’air, puis au sol. La roulade se déclenche au sol et la jauge se recharge en 1,15 seconde. Longer le bord et revenir au centre avec R.
+
+Pour les vérifications automatiques depuis la racine du dépôt, exécuter `godot_console --headless --path game --script res://tests/mobility.gd` avec Godot 4.8 disponible dans le terminal.
 
 ## Rejoindre le projet sur Windows
 
@@ -40,4 +56,4 @@ Drive et GitHub ont des accès distincts. Le brief est une photographie des disc
 
 ## Travailler à plusieurs
 
-Consulter [le guide de coordination et de connexion](docs/equipe.md) avant le premier essai à plusieurs. Pour l’instant, on peut vérifier l’installation et discuter des règles. Le démarrage du prototype attend une décision de l’équipe.
+Consulter [le guide de coordination et de connexion](docs/equipe.md) avant le premier essai à plusieurs. Pour l’instant, chacun peut tester les déplacements sur son poste et comparer son ressenti avec le groupe.

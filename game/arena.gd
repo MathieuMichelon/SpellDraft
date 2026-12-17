@@ -63,7 +63,7 @@ func diamond(st: SurfaceTool, angle: float, radius: float, length: float, width:
 	for v in [p-a,p-b,p+a,p-a,p+a,p+b]:
 		st.add_vertex(v)
 
-func carve_floor() -> void:
+func carve_floor(beacons := true) -> void:
 	art.tube(self, Vector3.DOWN*1.04, 9.5, 10.1, 2.0, "242d47", 96)
 	art.tube(self, Vector3.DOWN*0.52, 10.14, 10.14, 0.12, "b78a54", 96)
 	# Dalles annulaires jointes en un seul maillage.
@@ -106,6 +106,7 @@ func carve_floor() -> void:
 		art.hoop(self,Vector3.ZERO,radius,0.049,"dcaf65")
 	for radius in [0.62,9.69]:
 		art.hoop(self,Vector3.ZERO,radius,0.07,"+83f6ed")
+	if not beacons: return
 	# Seize balises délimitent la zone praticable.
 	for i in 16:
 		var a := TAU * i / 16

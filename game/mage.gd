@@ -15,6 +15,15 @@ var roll_left := 0.0
 var cooldown := 0.0
 var jump_buffer := 0.0
 var roll_buffer := 0.0
+# Paramètres temporaires pilotés par la manche. Les réglages du prototype restent les valeurs par défaut.
+var terrain
+var pace := 1.0
+var agility := 1.0
+var reserve := false
+var extra_charge := 0
+var last_roll := -1.0
+var double_jump := false
+var second_ready := false
 var phase := 0.0
 var time := 0.0
 var pivot: Node3D
@@ -74,6 +83,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		roll_buffer = 0.12
 
 func reset() -> void:
+	extra_charge = 0
+	last_roll = -1
+	second_ready = false
 	position = Vector3.ZERO
 	velocity = Vector3.ZERO
 	roll_left = 0.0
@@ -92,23 +104,30 @@ func _physics_process(delta: float) -> void:
 
 func step(delta: float, direction: Vector3, walking: bool) -> void:
 	time += delta
-	cooldown = maxf(0,cooldown-delta)
+	cooldown = maxf(0,cooldown-delta*agility)
+	if cooldown==0 and extra_charge>0:
+		extra_charge = 0
+		cooldown = RECHARGE
 	var grounded := is_on_floor()
 	if roll_left <= 0 and direction != Vector3.ZERO:
 		facing = direction
-	if grounded and roll_left <= 0:
-		if roll_buffer > 0 and cooldown <= 0:
+	if grounded: second_ready = double_jump
+	if roll_left <= 0:
+		if grounded and roll_buffer > 0 and time-last_roll>=0.55 and (cooldown <= 0 or (reserve and extra_charge==0)):
 			roll_left = ROLL_TIME
-			cooldown = RECHARGE
+			last_roll = time
+			if cooldown>0: extra_charge = 1
+			else: cooldown = RECHARGE
 			roll_buffer = 0
 			jump_buffer = 0
-		elif jump_buffer > 0:
+		elif jump_buffer > 0 and (grounded or second_ready):
+			if not grounded: second_ready = false
 			velocity.y = JUMP
 			jump_buffer = 0
 			pulse()
 	jump_buffer = maxf(0,jump_buffer-delta)
 	roll_buffer = maxf(0,roll_buffer-delta)
-	var speed := WALK if walking else RUN
+	var speed := (WALK if walking else RUN)*pace
 	var horizontal := Vector3(velocity.x,0,velocity.z)
 	if roll_left > 0:
 		var duration := minf(roll_left,delta)
@@ -123,7 +142,14 @@ func step(delta: float, direction: Vector3, walking: bool) -> void:
 	velocity = horizontal + Vector3.UP*(velocity.y-GRAVITY*delta)
 	move_and_slide()
 	var flat := Vector3(position.x,0,position.z)
-	if flat.length() > BOUNDARY:
+	if terrain:
+		var result: Vector2 = terrain.clamp_point(Vector2(position.x,position.z))
+		var delta_pos := Vector3(result.x-position.x,0,result.y-position.z)
+		if delta_pos.length_squared()>0.0000001:
+			position += delta_pos
+			var inward := delta_pos.normalized()
+			velocity -= inward*minf(0,velocity.dot(inward))
+	elif flat.length() > BOUNDARY:
 		var normal := flat.normalized()
 		position = normal * BOUNDARY + Vector3.UP*position.y
 		velocity -= normal*maxf(0,velocity.dot(normal))
@@ -132,7 +158,7 @@ func step(delta: float, direction: Vector3, walking: bool) -> void:
 	animate_body(delta,horizontal.length() if direction != Vector3.ZERO else 0.0)
 
 func animate_body(delta: float, speed: float) -> void:
-	var airborne := not is_on_floor()
+	var airborne := position.y>0.04 if terrain else not is_on_floor()
 	phase += delta*speed*2.35
 	var stride := sin(phase)*minf(1,speed/4.0)
 	var spin := 1.0-roll_left/ROLL_TIME

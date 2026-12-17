@@ -26,11 +26,11 @@ Le blocage local installé par Configurer-Git.cmd s’applique aux envois Git de
 
 ## Préparer une connexion entre amis
 
-Tailscale est facultatif pour la conception. Il permet de tester une liaison privée entre deux machines avant de développer la partie réseau du jeu.
+Tailscale est facultatif pour la conception. Il permet aux cinq PC de se rejoindre sur un réseau privé.
 
 1. Choisir un réseau personnel dédié aux essais. Vérifier le compte et les machines visibles dans [l’administration Tailscale](https://login.tailscale.com/admin/machines) avant d’inviter quiconque. Garder les machines professionnelles et les autres réseaux à l’écart. Définir les droits d’accès avant les invitations.
 2. Chaque volontaire installe le client avec `winget install -e --id Tailscale.Tailscale --source winget`, puis se connecte avec son compte personnel et accepte l’invitation du propriétaire.
 3. Sur deux PC autorisés, ouvrir un nouveau terminal et exécuter `tailscale status`. Vérifier que chacun voit la machine de l’autre. Exécuter `tailscale ping NOM-DU-PC` en remplaçant le dernier mot par le nom affiché du second PC. Refaire le test dans l’autre sens.
-4. Consigner le résultat dans une copie du modèle de test, sans adresse privée ni invitation. Une réponse confirme la liaison Tailscale. La synchronisation du jeu se vérifiera plus tard, quand un hôte et un client existeront.
+4. Consigner le résultat dans une copie du modèle de test, sans adresse privée ni invitation. Une réponse confirme la liaison Tailscale. Pour vérifier le jeu, suivre ensuite [le guide du salon](../JOUER.md) et comparer les vies, les éliminations et le classement sur les cinq postes.
 
 Aucun port de jeu ni redirection de routeur ne sont nécessaires pour ce contrôle. Vérifier les [conditions de l’offre personnelle](https://tailscale.com/pricing) avant d’inviter le groupe.

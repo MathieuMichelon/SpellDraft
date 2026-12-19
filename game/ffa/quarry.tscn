@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource path="res://ffa/game.gd" type="Script" id="1"]
+[ext_resource path="res://ffa/interface.gd" type="Script" id="2"]
+
+[sub_resource type="BoxShape3D" id="Floor"]
+size = Vector3(110, 1, 110)
+
+[node name="Carriere" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Sol" type="StaticBody3D" parent="."]
+
+[node name="Collision" type="CollisionShape3D" parent="Sol"]
+position = Vector3(0, -0.5, 0)
+shape = SubResource("Floor")
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+fov = 36.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Interface" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2")

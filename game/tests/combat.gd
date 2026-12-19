@@ -102,4 +102,33 @@ func _init() -> void:
 	combat.cast(a,"nova",Vector2.RIGHT)
 	advance(75)
 	expect(b.hp==105 and is_equal_approx(b.pos.x,2.5),"Nova et recul")
+	prepare("onde",Vector2(4,0))
+	a.class_id = 0
+	a.combo = 0
+	for i in 3: combat.cast(a,"onde",Vector2.RIGHT)
+	expect(combat.hazards.size()==5,"Résonance")
+	prepare("poing",Vector2(1,0))
+	a.class_id = 1
+	a.hp = 90
+	combat.cast(a,"poing",Vector2.RIGHT)
+	advance(40)
+	expect(a.hp==95,"Soif de bataille")
+	prepare("aiguille",Vector2(0,8))
+	a.class_id = 2
+	combat.roll_effects(a,0.1)
+	combat.cast(a,"aiguille",Vector2.DOWN)
+	advance(40)
+	expect(b.hp==85 and a.ambush==0,"Sortie de l’ombre")
+	prepare("egide",Vector2(-1,0))
+	a.class_id = 3
+	combat.cast(a,"egide",Vector2.RIGHT)
+	advance(40)
+	expect(b.hp<120 and b.pos.x < -1 and is_equal_approx(combat.armor(a),0.9),"Mur vivant")
+	prepare("disque",Vector2(0,6))
+	a.class_id = 4
+	combat.cast(a,"disque",Vector2.DOWN)
+	expect(combat.hazards[0].left==draft.spells.disque.params.bounces+1,"Ricochet du rôdeur")
+	combat.hazards[0].bounced = true
+	advance(30)
+	expect(b.hp==106,"Dégâts après rebond")
 	quit(1 if failures>0 else 0)

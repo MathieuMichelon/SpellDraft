@@ -49,6 +49,11 @@ func cast(p, id: String, dir: Vector2) -> bool:
 	var phase := {}
 	match id:
 		"onde","disque":
+			if id=="onde" and p.get("class_id",-1)==0:
+				p.combo = (p.combo+1)%3
+				if p.combo==0:
+					v.count += 2
+					flash(p.pos,"talent","Résonance",0.7)
 			for i in int(v.count):
 				var angle := deg_to_rad((i-(v.count-1)*0.5)*(24 if id=="onde" else 15))
 				var h := spawn(p,id,p.pos,dir.rotated(angle),v,hits,0,v.get("radius",v.get("width",0)*0.5))
@@ -57,8 +62,10 @@ func cast(p, id: String, dir: Vector2) -> bool:
 				h.limit = v.range
 		"aiguille":
 			var h := spawn(p,id,p.pos,dir,v,hits,v.windup,v.width/2)
+			h.ambush = p.get("ambush",0.0)>now
+			if h.ambush: p.ambush = 0.0
 			h.length = terrain.trace(p.pos,dir,v.range).distance
-		"poing","nova","aura":
+		"poing","egide","nova","aura":
 			spawn(p,id,p.pos,dir,v,hits,v.windup,v.get("range",v.get("radius",0)))
 		"mine":
 			if p.y>0.04: return false
@@ -83,6 +90,9 @@ func cast(p, id: String, dir: Vector2) -> bool:
 	return true
 
 func roll_effects(p, before: float) -> void:
+	if before>0 and p.roll==0 and p.get("class_id",-1)==2:
+		p.ambush = now+2
+		flash(p.pos,"talent","Embuscade",0.55)
 	if "mine" in p.evolved:
 		if (before==0 and p.roll>0) or (before>0.17 and p.roll<=0.17) or (before>0 and p.roll==0):
 			puddle(p,draft.params(p,"mine"))
@@ -115,7 +125,7 @@ func hurt(t, amount: int, owner: int, crit := false) -> void:
 	flash(t.pos,"crit" if crit else "damage",amount)
 
 func armor(t) -> float:
-	return 1.0 if t.id>=5 else 1.0-draft.stat(t,"defense")/100.0
+	return 1.0 if t.id>=5 else (1.0-draft.stat(t,"defense")/100.0)*(0.9 if t.get("class_id",-1)==3 else 1.0)
 
 func hit(h,p,t) -> void:
 	if h.hits.has(t.id) or not valid(p,t): return
@@ -126,12 +136,16 @@ func hit(h,p,t) -> void:
 		if t.lock.get(key,0)>now: return
 		t.lock[key] = now+(0.8 if h.kind=="mine" else 0.6)
 	h.hits[t.id] = now
-	var crit: bool = (h.bounced and v.evo) or model.rng.randf()*100 < draft.stat(p,"crit")
+	var crit: bool = h.get("ambush",false) or (h.bounced and v.evo) or model.rng.randf()*100 < draft.stat(p,"crit")
 	var raw: float = v.damage
+	if h.kind=="disque" and h.bounced and p.get("class_id",-1)==4: raw *= 1.3
+	if h.kind=="poing" and p.get("class_id",-1)==1 and h.hits.size()==1 and p.hp>0:
+		p.hp = minf(p.max_hp,p.hp+5)
+		flash(p.pos,"talent","+5 PV",0.45)
 	if h.kind=="aura" or h.kind=="poing": raw = draft.params(p,h.kind).damage
 	hurt(t,roundi(raw*h.scale*(1.75 if crit else 1.0)*armor(t)),p.id,crit)
 	if v.get("slow",0)>0:
-		t.slows.append([v.slow,now+(0.7 if h.kind=="mine" else 0.6)])
+		t.slows.append([v.slow,now+(0.7 if h.kind in ["mine","egide"] else 0.6)])
 	if v.get("push",0)>0:
 		t.pos = terrain.clamp_point(t.pos+h.pos.direction_to(t.pos)*v.push)
 	if t.id<5 and p.hp>0 and p.leech<=now and draft.stat(p,"sustain")>0:
@@ -209,7 +223,7 @@ func resolve(h,p) -> bool:
 	h.age += dt
 	var v = h.params
 	if h.kind in ["onde","disque"]: return project(h,p)
-	if h.kind in ["poing","aura","nova"]: h.pos = p.pos
+	if h.kind in ["poing","egide","aura","nova"]: h.pos = p.pos
 	if h.age<h.wait: return true
 	if h.kind=="aiguille":
 		var pierce: int = int(v.pierce)+1
@@ -241,7 +255,7 @@ func resolve(h,p) -> bool:
 		match h.kind:
 			"mine":
 				if t.y>0.65: continue
-			"poing","aura":
+			"poing","egide","aura":
 				if not contact(p,t): continue
 				if h.kind=="poing" and absf(h.dir.angle_to(t.pos-h.pos))>deg_to_rad(v.angle/2): continue
 		hit(h,p,t)

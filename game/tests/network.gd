@@ -16,7 +16,8 @@ func run_test() -> void:
 	game = load("res://ffa/quarry.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	game.weapon = index%4
+	game.profession = index
+	game.picks = game.Classes.preset(index).picks
 	if index==0:
 		game.host("127.0.0.1")
 	else:
@@ -29,17 +30,19 @@ func run_test() -> void:
 		if index==0 and s.time>0.1 and not submitted:
 			for i in 5: game.sim.grant(i,100)
 			submitted = true
-		if me.offer.size()>0 and not jumped:
+			game.sim.model.clock = 120
+		if s.intermission and me.offer.size()>0 and not jumped:
 			game.select_card(me.offer[0])
-			game.jump = true
 			jumped = true
+		if s.intermission and me.choices==0 and not me.ready: game.confirm_round()
+		if s.number==2 and s.countdown<=0 and not airborne: game.jump = true
 		if me.y>0.5: airborne = true
-		if index!=0 and s.time>=2.0 and airborne and me.choices==0 and me.picked==1 and me.equipped[0]==game.catalog.mains[index%4]:
+		if index!=0 and s.number==2 and s.time>=1.0 and airborne and me.choices==0 and me.picked==1 and me.class_id==index and me.equipped[0]==game.Classes.LIST[index].spell:
 			print("CLIENT OK ",game.slot," ",me.equipped," ",me.ranks)
 			game.back()
 			quit()
 			return
-		if index==0 and s.time>2.8 and s.players.all(func(p):return p.picked==1):
+		if index==0 and s.number==2 and s.time>1.8 and s.players.all(func(p):return p.picked==1):
 			print("HOST OK ",s.players.map(func(p):return p.picked))
 			game.back()
 			quit()

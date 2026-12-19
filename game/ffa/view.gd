@@ -1,5 +1,8 @@
 extends "res://arena.gd"
 
+const Classes = preload("res://ffa/classes.gd")
+var boundary: Node3D
+var outfits := []
 const Mage = preload("res://mage.gd")
 const COLORS := ["59f7e1","ff8064","ffcb59","b899ff","88bdff"]
 var terrain
@@ -61,6 +64,7 @@ func build(map) -> void:
 		bubble.visible = false
 		bubbles.append(bubble)
 		bodies.append(mage)
+		outfits.append(-1)
 	for i in 11:
 		var loc := xyz(map.ore[i])
 		var pile = art.group(self,loc)
@@ -93,6 +97,7 @@ func build(map) -> void:
 	for i in 80:
 		var dot = art.ball(preview,Vector3(rng.randf_range(-3,4),rng.randf_range(0.1,4.0),rng.randf_range(-3,1)),Vector3.ONE*rng.randf_range(0.008,0.027),"+fff4ac")
 		motes.append(dot)
+	build_storm()
 	menu_view()
 
 func paving() -> void:
@@ -141,7 +146,81 @@ func paving() -> void:
 	st.set_material(mat)
 	art.place(self,st.commit(),Vector3.ZERO,"")
 
+func build_storm() -> void:
+	boundary = art.group(self,Vector3.ZERO)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 1.0
+	mesh.bottom_radius = 1.0
+	mesh.height = 3.0
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	mesh.radial_segments = 200
+	var wall = art.place(boundary,mesh,Vector3.UP*1.5,"")
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+	render_mode unshaded, cull_disabled, depth_draw_never;
+	void fragment(){
+		float glow = pow(UV.y, 3.0);
+		float stripe = pow(max(0.0,cos(UV.y*26.0 + TIME*3.0 + sin(UV.x*125.66)*0.7)), 12.0);
+		ALBEDO = mix(vec3(0.87,0.07,0.23),vec3(1.,0.64,0.24),glow);
+		ALPHA = glow * 0.62 + stripe*UV.y*0.41;
+	}"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	wall.material_override = material
+	boundary.visible = false
+
+func dress(i: int, role: int) -> void:
+	if outfits[i]==role: return
+	outfits[i] = role
+	var mage = bodies[i]
+	var tint = Classes.LIST[role].color
+	var hat = mage.torso.get_node("Chapeau")
+	hat.visible = role==0 or role==4
+	mage.staff.visible = role==0
+	hat.scale = Vector3.ONE*(0.78 if role==4 else 1.0)
+	var suit = mage.torso.get_node_or_null("Tenue")
+	if suit:
+		mage.torso.remove_child(suit)
+		suit.queue_free()
+	suit = art.group(mage.torso,Vector3.ZERO)
+	suit.name = "Tenue"
+	var coat = ["4936ae","a33638","402060","295080","246a50"][role]
+	art.tube(suit,Vector3.UP*0.69,0.455,0.285,0.723,coat)
+	if role==0: return
+	art.tube(suit,Vector3.UP*1.04,0.46,0.445,0.145,tint)
+	if role==4:
+		var bow = art.group(suit,Vector3(-0.49,0.73,0.22))
+		for signum in [-1,1]:
+			var bow_arm = art.tube(bow,Vector3(0.115,signum*0.32,0),0.045,0.035,0.72,"c07e3c",7)
+			bow_arm.rotation.z = -signum*0.35
+		art.tube(bow,Vector3(0.24,0,0),0.009,0.009,1.31,"+"+tint)
+		art.ball(suit,Vector3(0.21,1.8,0.27),Vector3(0.075,0.26,0.075),tint).rotation.z = -0.55
+	elif role==2:
+		art.ball(suit,Vector3(0,1.38,-0.085),Vector3(0.45,0.52,0.412),coat)
+		art.tube(suit,Vector3.UP*1.14,0.435,0.42,0.16,"312044")
+		art.tube(suit,Vector3.UP*1.53,0.442,0.385,0.08,tint)
+		for side in [-1,1]:
+			art.tube(suit,Vector3(side*0.56,0.79,0.26),0.077,0,0.69,"+"+tint,4).rotation.z = -side*0.55
+	else:
+		art.ball(suit,Vector3.UP*1.48,Vector3(0.43,0.37,0.4),coat)
+		art.tube(suit,Vector3.UP*1.4,0.45,0.44,0.095,"ffc95a")
+		for side in [-1,1]:
+			art.ball(suit,Vector3(side*0.435,0.96,0),Vector3(0.23,0.18,0.245),coat)
+			art.tube(suit,Vector3(side*0.43,0.92,0),0.232,0.233,0.064,"eba955",8)
+			art.tube(suit,Vector3(side*0.4,1.69,0),0.134,0,0.46,tint,6).rotation.z = -side*0.62
+		if role==3:
+			for ring in [[0.452,0.30,"e2a249"],[0.39,0.37,coat],[0.20,0.428,tint]]:
+				art.tube(suit,Vector3(-0.38,0.77,ring[1]),ring[0],ring[0],0.09,ring[2],8).rotation.x = PI/2
+		else:
+			var sword = art.group(suit,Vector3(-0.49,0.7,0.24))
+			sword.rotation.z = 0.4
+			art.tube(sword,Vector3.UP*0.13,0.23,0.205,0.09,"ffad4c",7)
+			art.facets(sword,[[Vector3.UP*0.16,0.102],[Vector3.UP*0.98,0.113],[Vector3.UP*1.22,0.001]],["ffa85c","fff0bb","ff8253"],4)
+
 func menu_view() -> void:
+	boundary.visible = false
 	preview.visible = true
 	for item in bodies+monsters+deposits+bubbles: item.visible = false
 	for col in pillars: col.visible = true
@@ -164,11 +243,14 @@ func render_world(state: Dictionary, delta: float, remote: bool) -> void:
 		bodies[0].pivot.rotation.y = -0.36+0.13*sin(elapsed*1.7)
 		return
 	preview.visible = false
+	boundary.visible = state.time>=state.zone_start and not state.intermission
+	boundary.scale = Vector3(state.zone,1,state.zone)
 	for i in 5:
 		var mage = bodies[i]
 		var p = state.players[i]
+		dress(i,p.class_id)
 		mage.visible = not p.dead
-		bubbles[i].visible = p.safe_until>state.time
+		bubbles[i].visible = p.ambush>state.time
 		if remote and not p.dead:
 			var to := xyz(p.pos,p.y)
 			var difference: float = mage.position.distance_to(to)

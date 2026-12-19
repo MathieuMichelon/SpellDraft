@@ -4,6 +4,10 @@ const Round = preload("res://ffa/round.gd")
 const Draft = preload("res://ffa/draft.gd")
 const Terrain = preload("res://ffa/terrain.gd")
 const Combat = preload("res://ffa/combat.gd")
+const Classes = preload("res://ffa/classes.gd")
+var networked := false
+var break_left := 0.0
+var zone_tick := 0.0
 var model = Round.new()
 var rule = model.rule
 var terrain = Terrain.new(model.config.arena)
@@ -20,7 +24,8 @@ var now := 0.0
 var finished := false
 var report_path := "user://derniere_manche.json"
 
-func _init(nodes: Array, mains: Array, robots: Array, ores: bool, monsters: bool, match_seed: int) -> void:
+func _init(nodes: Array, loadouts: Array, robots: Array, ores: bool, monsters: bool, match_seed: int, online := false) -> void:
+	networked = online
 	bodies = nodes
 	bots = robots
 	rule.ore_enabled = ores
@@ -30,8 +35,7 @@ func _init(nodes: Array, mains: Array, robots: Array, ores: bool, monsters: bool
 	countdown = rule.countdown_s
 	for i in 5:
 		var p = model.roster[i]
-		p.merge({"id":i,"first_choice":-1.0,"duel":0,"pvp":0.0,"spectator":-1.0,"early":0,"returned":-100.0})
-		draft.setup(p,mains[i])
+		Classes.apply(draft,p,loadouts[i])
 		bodies[i].terrain = terrain
 		controls.append(neutral())
 		revive(p)
@@ -59,7 +63,7 @@ func revive(p) -> void:
 	p.roll = 0.0
 	p.charge = 0.0
 	p.spare = 0
-	p.max_hp = model.config.starting_hp+draft.stat(p,"hp")
+	p.max_hp = p.base_hp+draft.stat(p,"hp")
 	p.hp = p.max_hp
 	p.slows = []
 	p.lock = {}
@@ -69,23 +73,21 @@ func revive(p) -> void:
 	p.progress = 0.0
 	p.orbit = 0.0
 	p.storm = 0
+	p.combo = 0
+	p.ambush = 0.0
 	p.killer = -1
 	body.position = Vector3(p.pos.x,0,p.pos.y)
 	body.facing = Vector3(p.face.x,0,p.face.y)
 	body.visible = true
 	body.pivot.rotation.y = atan2(p.face.x,p.face.y)
-	if now>0:
-		p.returned = now
-		for spell in p.equipped: p.cd[spell] = 0.0 if spell=="lune" else draft.params(p,spell).interval
+	for spell in p.equipped:
+		p.cd[spell] = 0.0 if spell==p.equipped[0] or spell=="lune" else draft.params(p,spell).interval
 
 func choose(i: int, token: int, id: String) -> bool:
-	if model.ended or i<0 or i>=5: return false
+	if not model.round_over or model.ended or i<0 or i>=5: return false
 	var p = model.roster[i]
-	var before = p.evolved.size()
-	if not draft.submit(p,token,id): return false
-	p.max_hp = model.config.starting_hp+draft.stat(p,"hp")
-	if p.evolved.size()>before:
-		combat.flash(p.pos,"evolution",draft.spells[p.evolved.back()].evolution.name,1.8)
+	if p.ready or not draft.submit(p,token,id): return false
+	p.max_hp = p.base_hp+draft.stat(p,"hp")
 	return true
 
 func grant(i: int, amount: float) -> void:
@@ -172,15 +174,13 @@ func move_monster(m,delta: float) -> void:
 
 func think(p) -> Dictionary:
 	var cmd := neutral()
-	if not p.offer.is_empty():
-		var pick = draft.pick(p.offer)
-		for id in p.offer:
-			if id in draft.spells: pick = id
-		choose(p.id,p.token,pick)
 	var foes = combat.nearby(p,180,true)
 	var goal = Vector2.ZERO if foes.is_empty() else foes.front().pos
-	var near = combat.nearby(p,14.0)
-	var hunt = now>95 or p.level>=6 or not foes.is_empty() and p.pos.distance_to(goal)<11
+	var weapon = p.equipped[0]
+	var params = draft.params(p,weapon)
+	var reach = params.range
+	var near = combat.nearby(p,maxf(14.0,minf(reach,21)))
+	var hunt = now>52 or (p.level>=6 and now>30) or not foes.is_empty() and p.pos.distance_to(goal)<11
 	if not hunt:
 		var best = 80.0
 		for i in ore_keys.size():
@@ -193,21 +193,30 @@ func think(p) -> Dictionary:
 			goal = near[0].pos
 	var target = null
 	if not near.is_empty(): target = near[0]
-	if hunt and not foes.is_empty() and p.pos.distance_to(foes[0].pos)<13: target = foes[0]
+	if hunt and not foes.is_empty() and p.pos.distance_to(foes[0].pos)<maxf(13,reach): target = foes[0]
 	cmd.move = terrain.steer(p.pos,goal)
 	if target!=null:
 		var dist = p.pos.distance_to(target.pos)
 		var aim = p.pos.direction_to(target.pos)
-		var reach = draft.params(p,p.equipped[0]).range
 		if dist<reach:
-			cmd.aim = aim.rotated(sin(now*2+p.id)*0.065)
+			# Anticiper brièvement la trajectoire, sans connaître la prochaine commande.
+			var delay = params.get("windup",dist/maxf(1,params.get("speed",1)))
+			var lead = (target.pos-target.prev).limit_length(0.13)*60*minf(delay,0.55)
+			cmd.aim = p.pos.direction_to(target.pos+lead).rotated(sin(now*2+p.id)*0.033)
 			cmd.shoot = true
-			if dist<minf(6,reach*0.82):
+			if dist<minf(9,reach*0.82):
 				cmd.move = aim.orthogonal()*signf(sin(now+p.id))
-			if dist<3 and reach>6: cmd.move = -aim
+			if reach>6 and dist<5.5 and target.id<5:
+				cmd.move = -aim
+				if weapon=="aiguille" and p.charge<=0 and p.ambush<=now:
+					cmd.roll = true
+			if weapon=="aiguille" and (cmd.roll or p.roll>0): cmd.shoot = false
 		if dist<3.0 and model.rng.randf()<0.008: cmd.jump = true
 		if dist>7 and model.rng.randf()<0.004: cmd.roll = true
 	if cmd.mine: cmd.move = Vector2.ZERO
+	if p.pos.length()>maxf(0.7,model.zone()-1.8):
+		cmd.mine = false
+		cmd.move = terrain.steer(p.pos,Vector2.ZERO)
 	return cmd
 
 func move_player(p, delta: float) -> void:
@@ -258,38 +267,82 @@ func settle(delta: float) -> void:
 			p.slows.clear()
 			p.lock.clear()
 			bodies[p.id].visible = false
-			if now-p.returned<=10: p.early += 1
-			if p.lives==1: p.spectator = now
+
 	collect()
 	if not batch.is_empty():
 		for source in batch.values():
 			if source>=0:
 				var killer = model.roster[source]
 				var value = rule.kill_xp*(1.0+0.1*killer.growth)
-				killer.pvp += value
 				combat.flash(killer.pos,"xp",value,1)
 		model.deaths(batch)
 		combat.hazards = combat.hazards.filter(func(h): return not batch.has(h.owner))
 		combat.satellites = combat.satellites.filter(func(s): return not batch.has(s[0]))
+	if batch.size()>0 or now>=rule.finish_s:
+		# Encaisser aussi les orbes en transit du survivant avant le départage.
+		if now>=rule.finish_s or model.roster.filter(func(p): return not p.dead).size()<=1:
+			for orb in orbs: grant(orb.id,orb.amount)
+			orbs.clear()
+			model.finish_if_needed(batch)
+			if model.round_over: finish_round()
+
+func auto_pick(p) -> void:
+	while p.choices>0:
+		var pick = draft.pick(p.offer)
+		for id in p.offer:
+			if id in draft.spells: pick = id
+		if not choose(p.id,p.token,pick): return
+	p.ready = true
+
+func finish_round() -> void:
+	combat.hazards.clear()
+	combat.events.clear()
+	combat.satellites.clear()
+	if model.ended:
+		finished = true
+		report()
+		return
+	break_left = rule.draft_s if networked else -1
 	for p in model.roster:
-		if p.choices>0 and p.offer.is_empty():
-			if p.first_choice<0: p.first_choice = now
-			draft.deal(p)
+		if p.choices>0: draft.deal(p)
+		if bots[p.id]: auto_pick(p)
+
+func confirm(i: int, number: int) -> void:
+	if not model.round_over or model.ended or number!=model.number: return
+	if model.roster[i].choices==0: model.roster[i].ready = true
+
+func next_round() -> void:
+	model.begin_round()
+	now = 0.0
+	countdown = rule.countdown_s
+	zone_tick = 0.0
+	break_left = 0.0
+	for p in model.roster:
+		controls[p.id] = neutral()
+		revive(p)
+	for m in mobs:
+		m.dead = true
+		move_monster(m,0.0)
+		m.ready = 0.0
+		m.wounded = -10.0
+		m.wind = 0.0
+		m.target = -1
+	combat.begin(0.0)
 
 func tick(delta: float) -> void:
 	if model.ended: return
+	if model.round_over:
+		if networked: break_left = maxf(0,break_left-delta)
+		for p in model.roster:
+			if not p.ready and (bots[p.id] or (networked and break_left==0)): auto_pick(p)
+		if model.roster.all(func(p): return p.ready): next_round()
+		return
 	if countdown>0:
 		countdown = maxf(0,countdown-delta)
 		return
-	var blocked := []
-	for p in model.roster:
-		if p.dead: continue
-		for i in 5:
-			if p.pos.distance_to(terrain.spawns[i])<1.6: blocked.append(i)
-	var returned = model.tick(delta,blocked,false)
+	model.clock = minf(rule.finish_s,model.clock+delta)
 	now = model.clock
 	combat.begin(delta)
-	for i in returned: revive(model.roster[i])
 	for p in model.roster:
 		if not p.dead: move_player(p,delta)
 	for m in mobs: move_monster(m,delta)
@@ -297,25 +350,28 @@ func tick(delta: float) -> void:
 		if not p.dead:
 			combat.tick_spells(p,controls[p.id].shoot,controls[p.id].aim)
 	combat.advance()
+	if now>=rule.zone_start and now>=zone_tick:
+		zone_tick = now+0.5
+		for p in model.roster:
+			if not p.dead and p.hp>0 and p.pos.length()>model.zone():
+				combat.hurt(p,roundi(5+22*pow(now/rule.finish_s,4)),-1)
 	settle(delta)
-	if now>=rule.finish_s and not model.ended: model.tick(0)
-	if model.ended and not finished:
-		finished = true
-		report()
 
 func report() -> void:
 	var rows := []
 	for p in model.roster:
-		rows.append({"mage":p.id+1,"bot":bots[p.id],"kills":p.kills,"xp":p.total,"level":p.level,
-			"first_choice_s":p.first_choice,"first_duel_level":p.duel,"pvp_share":p.pvp/maxf(p.total,1),
-			"spectator_s":maxf(0,now-p.spectator) if p.spectator>=0 else 0,"early_deaths":p.early})
+		rows.append({"mage":p.id+1,"classe":Classes.LIST[p.class_id].name,"bot":bots[p.id],"kills":p.kills,
+			"xp":p.total,"level":p.level,"wins":p.wins,"spectator_s":p.spectated,"pvp_share":p.pvp/maxf(p.total,1),
+			"first_duel_level":p.duel,"upgrades":p.ranks,"spells":p.equipped})
 	var file = FileAccess.open(report_path,FileAccess.WRITE)
-	if file: file.store_string(JSON.stringify({"duration":now,"ore":rule.ore_enabled,"mobs":rule.mobs_enabled,"players":rows},"  "))
+	if file: file.store_string(JSON.stringify({"rounds":model.results,"winners":model.winners,"ore":rule.ore_enabled,"mobs":rule.mobs_enabled,"players":rows},"  "))
 
 func snapshot() -> Dictionary:
 	var monsters := []
 	for m in mobs: monsters.append([m.pos,m.hp,m.wind if not m.dead else 0.0])
 	var ores := []
 	for key in ore_keys: ores.append(maxf(0,model.resources[key]-now))
-	return {"players":model.roster,"mobs":monsters,"ores":ores,"orbs":orbs,"time":now,"countdown":countdown,
+	return {"number":model.number,"duration":rule.finish_s,"break_time":break_left,"rounds":rule.rounds,
+		"zone":model.zone(),"zone_start":rule.zone_start,"intermission":model.round_over and not model.ended,
+		"results":model.results,"players":model.roster,"mobs":monsters,"ores":ores,"orbs":orbs,"time":now,"countdown":countdown,
 		"hazards":combat.visuals(),"events":combat.events,"moons":combat.satellites,"winners":model.winners,"bots":bots}

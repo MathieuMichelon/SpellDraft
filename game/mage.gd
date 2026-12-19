@@ -58,6 +58,7 @@ func _ready() -> void:
 	var scarf := art.tube(torso,Vector3(-0.15,0.82,-0.44),0.12,0.1,0.75,"f35a32",5)
 	scarf.rotation = Vector3(0.94,0,-0.32)
 	var hat := art.group(torso,Vector3.UP*1.49)
+	hat.name = "Chapeau"
 	hat.rotation.x = -0.38
 	art.tube(hat,Vector3.ZERO,0.77,0.74,0.064,"f0ac48",16)
 	art.tube(hat,Vector3.UP*0.075,0.764,0.41,0.125,"392181",16)

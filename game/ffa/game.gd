@@ -3,21 +3,23 @@ extends "res://ffa/view.gd"
 const Sim = preload("res://ffa/simulation.gd")
 const Catalog = preload("res://ffa/draft.gd")
 const PORT := 24721
-var catalog = Catalog.new(JSON.parse_string(FileAccess.get_file_as_string("res://SpellDraft_V21.json")),0)
+var catalog = Catalog.new(JSON.parse_string(FileAccess.get_file_as_string("res://SpellDraft_V3.json")),0)
 var sim
 var state := {}
 var slot := 0
-var weapon := 0
+var profession := 0
+var picks := []
+var stage := 0
+var last_round := 0
 var ores := true
 var monsters_on := true
 var online := false
 var joined := false
 var peers := {}
-var ready_weapons := {}
+var ready_loadouts := {}
 var lobby_count := 0
 var status := ""
 var overlay := false
-var folded := false
 var jump := false
 var roll := false
 var suppress_fire := false
@@ -34,15 +36,18 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(lost)
 	multiplayer.connected_to_server.connect(func(): status="En attente de l’hôte…")
 
+func loadout() -> Dictionary:
+	return {"class_id":profession,"picks":picks.duplicate()}
+
 func solo() -> void:
-	if online: return
-	var selected = [catalog.mains[weapon]]
-	for i in 4: selected.append(catalog.mains[(weapon+i+1)%4])
+	if online or not Classes.valid(profession,picks): return
+	var selected = [loadout()]
+	for i in 4: selected.append(Classes.preset((profession+i+1)%5))
 	start_round(selected,[false,true,true,true,true])
 
 func start_round(selected: Array, bots: Array) -> void:
 	match_id += 1
-	sim = Sim.new(bodies,selected,bots,ores,monsters_on,randi())
+	sim = Sim.new(bodies,selected,bots,ores,monsters_on,randi(),online)
 	state = sim.snapshot()
 	enter()
 
@@ -51,7 +56,7 @@ func enter() -> void:
 	camera_snap = true
 	overview = false
 	overlay = false
-	folded = false
+	last_round = state.number
 	roll = false
 	jump = false
 	suppress_fire = true
@@ -59,7 +64,7 @@ func enter() -> void:
 	render_world(state,0,joined)
 
 func host(bind_ip := "*") -> void:
-	if online: return
+	if online or not Classes.valid(profession,picks): return
 	var net := ENetMultiplayerPeer.new()
 	if bind_ip!="*": net.set_bind_ip(bind_ip)
 	if net.create_server(PORT,4)!=OK:
@@ -69,11 +74,12 @@ func host(bind_ip := "*") -> void:
 	multiplayer.multiplayer_peer = net
 	online = true
 	peers = {1:0}
-	ready_weapons = {1:catalog.mains[weapon]}
+	ready_loadouts = {1:loadout()}
 	notify_lobby()
 
 func join_room(ip: String) -> void:
 	if online: return
+	if not Classes.valid(profession,picks): return
 	if not ip.is_valid_ip_address():
 		status = "Indique l’adresse IP de l’hôte."
 		return
@@ -102,23 +108,23 @@ func disconnected(peer: int) -> void:
 	if sim!=null: sim.bots[peers[peer]] = true
 	peers.erase(peer)
 	last_input.erase(peer)
-	ready_weapons.erase(peer)
+	ready_loadouts.erase(peer)
 	if state.is_empty(): notify_lobby()
 
 func notify_lobby() -> void:
-	lobby_count = ready_weapons.size()
+	lobby_count = ready_loadouts.size()
 	status = "Salon privé   •   %d / 5 prêts   •   UDP %d" % [lobby_count,PORT]
 	lobby.rpc(lobby_count,ores,monsters_on)
 	if lobby_count!=5: return
 	var selected = ["","","","",""]
-	for id in peers: selected[peers[id]] = ready_weapons[id]
+	for id in peers: selected[peers[id]] = ready_loadouts[id]
 	start_round(selected,[false,false,false,false,false])
 	new_match.rpc(match_id)
 
 @rpc("authority","call_remote","reliable")
 func assign(index: int) -> void:
 	slot = index
-	ready_for_game.rpc_id(1,catalog.mains[weapon])
+	ready_for_game.rpc_id(1,profession,picks)
 
 @rpc("authority","call_remote","reliable")
 func lobby(n: int, ore: bool, mobs: bool) -> void:
@@ -128,10 +134,10 @@ func lobby(n: int, ore: bool, mobs: bool) -> void:
 	status = "Salon privé   •   %d / 5 prêts" % n
 
 @rpc("any_peer","call_remote","reliable")
-func ready_for_game(id: String) -> void:
+func ready_for_game(index: int, choices: Array) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	if joined or not peers.has(sender) or not state.is_empty() or not id in catalog.mains: return
-	ready_weapons[sender] = id
+	if joined or not peers.has(sender) or not state.is_empty() or not Classes.valid(index,choices): return
+	ready_loadouts[sender] = {"class_id":index,"picks":choices.duplicate()}
 	notify_lobby()
 
 @rpc("authority","call_remote","reliable")
@@ -153,19 +159,20 @@ func back() -> void:
 	slot = 0
 	match_id = 0
 	peers.clear()
-	ready_weapons.clear()
+	ready_loadouts.clear()
 	last_input.clear()
 	state = {}
 	sim = null
 	overlay = false
-	ui.network = false
+	ui.address.hide()
+	stage = 0
 	status = ""
 	menu_view()
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
 func command(number: int, direction: Vector2, aim: Vector2, shooting: bool, walking: bool, mining: bool) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	if sim==null or match_id!=number or not peers.has(sender) or not direction.is_finite() or not aim.is_finite(): return
+	if sim==null or sim.model.round_over or sim.countdown>0 or match_id!=number or not peers.has(sender) or not direction.is_finite() or not aim.is_finite(): return
 	var c = sim.controls[peers[sender]]
 	c.move = direction.limit_length(1)
 	c.aim = aim.normalized() if aim.length_squared()>0.01 else Vector2.UP
@@ -179,9 +186,16 @@ func action(number: int, key: String, token: int) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sim==null or match_id!=number or not peers.has(sender): return
 	var i = peers[sender]
-	if key in ["jump","roll"]:
-		if sim.countdown<=0 and not sim.model.roster[i].dead: sim.controls[i][key] = true
+	if key=="ready":
+		sim.confirm(i,token)
+	elif key in ["jump","roll"]:
+		if not sim.model.round_over and sim.countdown<=0 and not sim.model.roster[i].dead: sim.controls[i][key] = true
 	else: sim.choose(i,token,key)
+
+func confirm_round() -> void:
+	if state.is_empty() or not state.intermission: return
+	if joined: action.rpc_id(1,match_id,"ready",state.number)
+	else: sim.confirm(slot,state.number)
 
 func select_card(id: String) -> void:
 	if state.is_empty() or overlay: return
@@ -208,9 +222,14 @@ func send_world() -> void:
 		var packet = state.duplicate()
 		var roster := []
 		for p in state.players:
-			var view = p.duplicate()
-			for k in ["slows","lock","queue","promised","prev"]: view.erase(k)
-			if p.id!=peers[peer]: view.offer = []
+			# Les réglages de simulation restent chez l’hôte.
+			var view := {}
+			for k in ["id","class_id","pos","face","y","roll","dead","hp","max_hp","ambush","progress","wins","level","kills","total","ready"]:
+				view[k] = p[k]
+			if p.id==peers[peer]:
+				for k in ["base_hp","xp","offer","token","picked","equipped","evolved","ranks","round_start_xp","charge","spare","cd","choices","rerolls"]:
+					view[k] = p[k]
+			else: view.offer = []
 			roster.append(view)
 		packet.players = roster
 		update_world.rpc_id(peer,match_id,var_to_bytes(packet).compress(FileAccess.COMPRESSION_GZIP))
@@ -237,7 +256,16 @@ func _physics_process(delta: float) -> void:
 		if online and not joined and frame%30==0: send_world()
 		return
 	if overlay and not online: return
-	if state.players[slot].lives==0 and state.players[follow].dead: watch_next()
+	if state.number!=last_round: enter()
+	if state.intermission:
+		jump = false
+		roll = false
+		if not joined:
+			sim.tick(delta)
+			state = sim.snapshot()
+			if online and frame%4==0: send_world()
+		return
+	if state.players[slot].dead and state.players[follow].dead: watch_next()
 	var c = Sim.neutral()
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): suppress_fire = false
 	if not overlay and not state.players[slot].dead and state.countdown<=0:

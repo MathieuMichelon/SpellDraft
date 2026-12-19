@@ -1,8 +1,8 @@
 # G5 · SpellDraft
 
-SpellDraft V2.1 est un prototype d’arène 3D pour cinq mages. Choisis Faille, Gantelet, Palet ou Rayon, puis **Jouer avec 4 bots** pour une manche immédiate ou **Partie en réseau** pour réunir cinq personnes.
+**Prototype V3.0 • La Carrière**
 
-Chaque mage dispose de trois vies. Le dernier en lice gagne. À dix minutes, les vies, les éliminations puis l’XP départagent les survivants. À égalité exacte, la victoire est partagée.
+Choisis ta classe et **trois cartes parmi huit**. À cinq dans la Carrière, le dernier en vie gagne une couronne. Après cinq rounds, le joueur qui a le plus de couronnes remporte la partie. Les éliminations puis l’XP totale départagent les égalités. Une égalité parfaite partage la victoire.
 
 **Pour jouer sur un poste déjà équipé**, double-cliquer sur [Lancer-SpellDraft.cmd](Lancer-SpellDraft.cmd). Pour ouvrir le projet dans Godot 4.8, utiliser `Ouvrir-Godot.cmd` puis appuyer sur F5.
 
@@ -15,7 +15,7 @@ Chaque mage dispose de trois vies. Le dernier en lice gagne. À dix minutes, les
 | Attaque principale | Viser à la souris et maintenir le clic gauche |
 | Extraire | Maintenir F près du cristal |
 | Choisir une carte | Cliquer ou utiliser les touches 1 à 4 |
-| Réduire ou rouvrir les cartes | T |
+| Confirmer le prochain round | Entrée |
 | Examiner une évolution | Survoler le nom du sort à gauche |
 | Plan de l’arène | C |
 | Classement | Maintenir Tab |
@@ -25,25 +25,37 @@ Chaque mage dispose de trois vies. Le dernier en lice gagne. À dix minutes, les
 
 ### Essai en une minute
 
-Prends Faille. Sur le plan, suis les points bleus des gisements ou les groupes rouges des monstres. Un minerai donne 50 XP, chaque monstre 25 XP et chaque élimination adverse 100 XP. Mine un cristal et bats deux monstres pour obtenir un choix. Le filon doré au centre apparaît à 45 secondes.
+Choisis **Arcaniste → Choisir mes 3 améliorations → Suggestion → Jouer avec 4 bots**. Clique de nouveau sur une carte pour la retirer avant le départ. Sur le plan, suis les points bleus des gisements ou les groupes rouges des monstres. Un minerai donne 50 XP, chaque monstre 25 XP et chaque élimination adverse 100 XP. Mine un cristal et bats deux monstres pour obtenir un choix. Le filon doré au centre apparaît à 45 secondes.
 
-Les cartes laissent le temps s’écouler. Deux sorts automatiques peuvent compléter ton attaque. Un sort au niveau 6 évolue dès que tu possèdes la statistique associée. La mort conserve tes choix et l’XP. Après 4 secondes, tu reviens avec 2 secondes de protection, annulées par une attaque ou une extraction.
+| Classe | PV de base | Attaque et talent |
+| --- | ---: | --- |
+| Arcaniste | 120 | Faille lance deux fronts de plus toutes les trois attaques. |
+| Guerrier | 135 | Gantelet rend 5 PV par frappe réussie, même si tu touches plusieurs ennemis. |
+| Assassin | 100 | Lance Rayon dans les deux secondes après une roulade pour garantir un critique. |
+| Bastion | 160 | Égide repousse à 360°. Le tank réduit les dégâts des attaques de 10 %. |
+| Rôdeur | 115 | Palet rebondit une fois de plus et inflige 30 % de dégâts supplémentaires après rebond. |
+
+Un round dure **deux minutes au maximum**. Dès 30 secondes, le cercle se referme. Reste à l’intérieur pour éviter les dégâts. Si tu es éliminé, utilise **V** pour suivre les survivants. Au chrono, les PV restants, les éliminations du round puis l’XP du round départagent les survivants. Si les derniers joueurs tombent ensemble, chacun reçoit une couronne.
+
+**100 XP = un niveau = un choix entre deux rounds**, jusqu’au niveau 30. Par exemple, avec 250 XP depuis le départ, tu choisis deux cartes et gardes 50 XP. Tu peux dépenser tes choix même après une élimination. Jusqu’à deux sorts automatiques peuvent compléter ton attaque. Un sort au niveau 6 évolue si tu possèdes aussi l’attribut indiqué.
+
+Valide avec **Prêt** ou **Entrée**, même sans carte à dépenser. En solo, prends tout ton temps. En réseau, les choix restants sont automatiques après 45 secondes. Tout le monde repart à pleine santé avec ses cartes et son XP. Au cinquième round, l’XP compte encore pour le classement.
 
 Saute par-dessus une crête basse, roule sous un tir et sors des disques qui se remplissent. La mobilité conserve les valeurs du prototype original, dont la course à 6,35 m/s et la recharge de roulade de 1,15 s. Le terrain d’entraînement d’origine reste disponible dans Godot en ouvrant `game/arena.tscn` puis F6.
 
 ## À cinq sur un réseau privé
 
-1. Utiliser la même version du projet sur les cinq PC. L’hôte choisit son attaque et les sources d’XP, puis **Partie en réseau → Héberger**.
-2. Les quatre autres choisissent leur attaque, ouvrent **Partie en réseau**, saisissent l’IPv4 privée de l’hôte (par exemple son adresse Tailscale), puis cliquent sur **Rejoindre**. Chacune de ces actions vaut validation du choix. À cinq, le décompte démarre.
+1. Utiliser la même version du projet sur les cinq PC. L’hôte choisit sa classe, ses trois cartes et les sources d’XP, puis **Partie en réseau → Héberger**.
+2. Les quatre autres choisissent leur classe et leurs trois cartes, ouvrent **Partie en réseau**, saisissent l’IPv4 privée de l’hôte (par exemple son adresse Tailscale), puis cliquent sur **Rejoindre**. Chacune de ces actions vaut validation du choix. À cinq, le décompte démarre.
 3. Le jeu utilise ENet en UDP sur le port 24721. Réserver les essais aux membres autorisés du réseau privé. Il n’y a ni mot de passe de salon ni reconnexion en cours de manche. Un bot remplace un client déconnecté. Le départ de l’hôte ferme le salon. Revenir au menu pour ouvrir une nouvelle partie.
 
 ## Repères pour les tests
 
-Le compte rendu de la dernière manche locale ou hébergée se trouve dans `%APPDATA%\Godot\app_userdata\SpellDraft\derniere_manche.json`. Il indique la durée, le premier choix, le niveau du premier duel, la part d’XP issue des éliminations adverses, le temps spectateur et les morts dans les dix secondes après retour. Les identifiants internes commencent à 0, les numéros affichés à 1.
+Sur le poste hôte ou en solo, `%APPDATA%\Godot\app_userdata\SpellDraft\derniere_manche.json` contient les durées, les gagnants, les niveaux, les sorts et le temps passé en spectateur. Les identifiants internes commencent à 0, les numéros affichés à 1.
 
-Voir le [cahier des charges V2.1](docs/ffa.md), le [plan](docs/plan.png) et le [catalogue](game/SpellDraft_V21.json). Les paramètres sont provisoires. Les essais à cinq humains restent nécessaires pour juger la latence et l’équilibrage.
+Les [règles de partie et les sorts](game/SpellDraft_V3.json) et les [classes et sélections initiales](game/ffa/classes.gd) décrivent la version jouable. Le [brief V2.1](docs/ffa.md) et son [plan](docs/plan.png) documentent la version précédente. Le choix du Rôdeur, le nombre de rounds, le rythme du cercle, la durée de l’entracte en ligne et les valeurs des talents sont des réglages d’essai. À vérifier entre amis, en particulier le temps passé à attendre après une élimination précoce et l’avantage du Guerrier contre les monstres.
 
-Avec Godot 4.8 dans le terminal, lancer depuis la racine du projet les commandes suivantes. Le dernier test simule trois manches supplémentaires avec les deux sources de récolte puis chacune isolée.
+Avec Godot 4.8 dans le terminal, lancer depuis la racine du projet les commandes suivantes. Le dernier test simule trois parties de cinq rounds avec les deux sources de récolte puis chacune isolée.
 
 ```powershell
 godot_console --headless --path game --script res://tests/mobility.gd

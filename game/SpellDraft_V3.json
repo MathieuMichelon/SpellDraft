@@ -1,5 +1,5 @@
 {
-  "version": "2.1-ffa",
+  "version": "3.0-rounds",
   "starting_hp": 120,
   "move_speed": 6,
   "main_slots": 1,
@@ -40,7 +40,8 @@
         "aura",
         "mine",
         "lune",
-        "nova"
+        "nova",
+        "egide"
       ]
     },
     {
@@ -146,7 +147,8 @@
         "disque",
         "aiguille",
         "roche",
-        "foudre"
+        "foudre",
+        "egide"
       ]
     },
     {
@@ -727,13 +729,69 @@
         "name": "Réplique",
         "effect": "La fin de chaque roulade déclenche aussi une petite Nova de rayon 3 m à 50 % des dégâts et sans poussée. Même flash de 0,45 s."
       }
+    },
+    {
+      "id": "egide",
+      "name": "Égide",
+      "slot": "main",
+      "damage": 12,
+      "interval_s": 1.04,
+      "params": {
+        "range": 3.3,
+        "angle": 360,
+        "push": 0.6,
+        "windup": 0.26,
+        "haste": 0
+      },
+      "behavior": "Onde de bouclier à 360° au contact.",
+      "counter": "Sortir de la zone.",
+      "cards": [
+        {
+          "id": "egide_damage",
+          "field": "damage",
+          "name": "Contrecoup",
+          "step": 4,
+          "unit": "dégâts",
+          "max_rank": 5
+        },
+        {
+          "id": "egide_range",
+          "field": "range",
+          "name": "Rempart",
+          "step": 0.4,
+          "unit": "m",
+          "max_rank": 3
+        },
+        {
+          "id": "egide_haste",
+          "field": "haste",
+          "name": "Pulsation",
+          "step": 12,
+          "unit": "%",
+          "max_rank": 4
+        },
+        {
+          "id": "egide_push",
+          "field": "push",
+          "name": "Déferlement",
+          "step": 0.45,
+          "unit": "m",
+          "max_rank": 3
+        }
+      ],
+      "evolution": {
+        "stat": "defense",
+        "level": 6,
+        "name": "Citadelle",
+        "effect": "Le choc gagne 2 dégâts par rang d’Armure et ralentit les ennemis de 25 % pendant 0,7 s."
+      }
     }
   ],
   "arena": {
     "vertices": [
       [
-        0.0,
-        -48.0
+        0,
+        -48
       ],
       [
         45.6507,
@@ -754,8 +812,8 @@
     ],
     "spawns": [
       [
-        0.0,
-        -42.0
+        0,
+        -42
       ],
       [
         39.9444,
@@ -785,7 +843,7 @@
       ],
       [
         27.7128,
-        -16.0
+        -16
       ],
       [
         20.7956,
@@ -851,7 +909,7 @@
       ],
       [
         -27.7128,
-        -16.0
+        -16
       ],
       [
         -9.2058,
@@ -864,8 +922,8 @@
         -23.4615
       ],
       [
-        0.0,
-        -16.0
+        0,
+        -16
       ],
       [
         27.5806,
@@ -876,8 +934,8 @@
         -4.9443
       ],
       [
-        0.0,
-        29.0
+        0,
+        29
       ],
       [
         9.4046,
@@ -909,11 +967,8 @@
   },
   "match_rules": {
     "players": 5,
-    "lives": 3,
     "countdown_s": 3,
-    "respawn_s": 4,
-    "shield_s": 2,
-    "finish_s": 600,
+    "finish_s": 120,
     "level_xp": 100,
     "kill_xp": 100,
     "ore_xp": 50,
@@ -931,6 +986,10 @@
     "mob_leash": 9,
     "mob_aggro": 6,
     "ore_enabled": true,
-    "mobs_enabled": true
+    "mobs_enabled": true,
+    "rounds": 5,
+    "zone_start": 30,
+    "zone_end": 116,
+    "draft_s": 45
   }
 }

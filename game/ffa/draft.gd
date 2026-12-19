@@ -55,11 +55,16 @@ func params(p, id: String) -> Dictionary:
 	for key in ["radius","width"]:
 		if key in v:
 			v[key] *= 1+stat(p,"area")/100
+	if id=="egide": v.range *= 1+stat(p,"area")/100
+	if id=="disque" and p.get("class_id",-1)==4: v.bounces += 1
 	if "range" in v:
 		v.range *= 1+stat(p,"range")/100
 	if v.evo:
 		match id:
-			"poing": v.damage += stat(p,"hp")*0.1
+			"poing": v.damage += (p.get("base_hp",120)-120+stat(p,"hp"))*0.1
+			"egide":
+				v.damage += 2*p.ranks.get("defense",0)
+				v.slow = 25
 			"aura": v.damage += floor(stat(p,"defense")/5.0)
 			"aiguille":
 				v.range = 72.0
@@ -132,7 +137,7 @@ func deal(p) -> void:
 	p.offer = offer
 
 func submit(p, token: int, id: String) -> bool:
-	if p.choices<=0 or p.token!=token or p.dead or p.offer.is_empty(): return false
+	if p.choices<=0 or p.token!=token or p.offer.is_empty(): return false
 	if id=="reroll" and p.rerolls>0:
 		p.rerolls -= 1
 		deal(p)

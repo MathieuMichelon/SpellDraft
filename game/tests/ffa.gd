@@ -51,7 +51,7 @@ func builds() -> void:
 	check(is_equal_approx(v.interval,4.0/1.4) and is_equal_approx(v.delay,0.95),"Cadence et annonce")
 	for i in 60:
 		p = {"level":1,"choices":0,"dead":false}
-		d.setup(p,d.mains[i%4])
+		d.setup(p,d.mains[i%5])
 		for j in range(2,31):
 			p.level = j
 			p.choices = 1
@@ -72,6 +72,38 @@ func exercise() -> void:
 	await process_frame
 	await shot("accueil")
 	builds()
+	for role in 5:
+		var list = game.Classes.LIST[role].pool
+		for a in 6:
+			for b in range(a+1,7):
+				for c in range(b+1,8):
+					var choices = [list[a],list[b],list[c]]
+					assert(game.Classes.valid(role,choices))
+					var sample = {"level":1}
+					game.Classes.apply(game.catalog,sample,{"class_id":role,"picks":choices})
+					assert(sample.equipped.size()<=3)
+	check(not game.Classes.valid(0,["area","area","power"]) and not game.Classes.valid(4,["hp","power","crit"]),"280 départs et rejet des doublons ou cartes étrangères")
+	for role in 5:
+		game.ui.press("role"+str(role))
+		game.ui.press("build")
+		game.ui.press("preset")
+		await process_frame
+		if role==4: await shot("rodeur")
+		game.ui.press("classes")
+	game.ui.press("role3")
+	await process_frame
+	await shot("bastion")
+	game.ui.press("role0")
+	game.ui.press("build")
+	game.ui.press("play")
+	check(game.state.is_empty(),"Trois cartes obligatoires")
+	await process_frame
+	for key in game.Classes.preset(0).picks:
+		game.ui.press("start/"+key)
+		await process_frame
+	check(game.picks.size()==3,"Sélection de trois cartes par l’interface")
+	for i in 45: await process_frame
+	await shot("arsenal")
 	game.ui.press("play")
 	game.set_physics_process(false)
 	var sim = game.sim
@@ -99,10 +131,7 @@ func exercise() -> void:
 	sim.tick(1.0/60)
 	game.state = sim.snapshot()
 	await process_frame
-	await shot("cartes")
-	check(p.choices==1 and p.offer.size()==3,"Draft réel")
-	game.select_card(p.offer[0])
-	check(p.choices==0,"Choix validé")
+	check(p.choices==1 and p.offer.is_empty() and not sim.choose(0,p.token,"hp"),"Aucun draft en combat")
 	p.pos = sim.terrain.camps[0]+Vector2(0,3.6)
 	sim.controls[0].mine = false
 	sim.controls[0].shoot = true
@@ -114,17 +143,54 @@ func exercise() -> void:
 		game.state = sim.snapshot()
 		if i==10: await shot("combat")
 	check(sim.mobs.slice(0,3).any(func(m):return m.hp<24),"Dégâts aux monstres")
+	sim.grant(0,100)
 	sim.combat.hurt(p,999,1)
 	sim.controls[0].shoot = false
 	sim.tick(1.0/60)
-	check(p.dead and p.lives==2 and sim.model.roster[1].kills==1,"Une vie perdue")
+	check(p.dead and sim.model.roster[1].kills==1,"Élimination")
+	sim.model.clock += 5
 	sim.tick(0.01)
-	sim.model.clock += 4
+	check(p.dead,"Pas de retour avant le prochain round")
+	for i in [2,3,4]: sim.combat.hurt(sim.model.roster[i],999,-1)
 	sim.tick(0.01)
-	check(not p.dead and p.safe_until>sim.now and p.level>=2 and p.hp==p.max_hp,"Retour protégé")
-	sim.controls[0].shoot = true
-	sim.tick(1.0/60)
-	check(p.safe_until<=sim.now,"Fin du bouclier au tir volontaire")
+	game.state = sim.snapshot()
+	await process_frame
+	await shot("cartes")
+	if capture: check(game.ui.buttons.has("pick/"+p.offer[0]),"Carte cliquable")
+	check(game.state.intermission and p.choices>=2 and p.offer.size()==3 and sim.model.roster[1].wins==1,"Entracte, couronne et cartes d’un éliminé")
+	game.confirm_round()
+	check(not p.ready,"Impossible de valider avant de choisir")
+	var level = p.level
+	var xp = p.xp
+	while p.choices>0 and not p.offer.is_empty():
+		var before = p.choices
+		game.ui.press("pick/"+p.offer[0])
+		await process_frame
+		if p.choices>=before:
+			check(false,"Carte bloquée")
+			break
+	check(p.picked==level-1,"Tous les niveaux dépensés")
+	game.state = sim.snapshot()
+	await process_frame
+	await shot("pret")
+	for i in range(1,5): sim.auto_pick(sim.model.roster[i])
+	sim.tick(60.0)
+	check(sim.model.round_over,"Pas de limite de temps en solo")
+	game.confirm_round()
+	sim.tick(0.01)
+	check(sim.model.number==2 and not p.dead and p.hp==p.max_hp and p.xp==xp and p.level==level and sim.model.resources["ore:0"]==0,"Retour, ressources et progression")
+	sim.countdown = 0
+	sim.model.clock = 90
+	sim.tick(0.01)
+	game.state = sim.snapshot()
+	game.camera_snap = true
+	await process_frame
+	await shot("zone")
+	game.overview = true
+	game.camera_snap = true
+	await process_frame
+	await shot("frontiere")
+	check(p.hp<p.max_hp and sim.model.zone()<20,"Dégâts de zone")
 	game.back()
 	game.solo()
 	sim = game.sim
@@ -146,12 +212,21 @@ func exercise() -> void:
 	sim.collect()
 	sim.collect()
 	check(player.xp==75 and sim.orbs.is_empty(),"Expiration sans double gain")
-	sim.model.clock = 600
-	sim.tick(1.0/60)
+	sim.networked = true
+	for n in 5:
+		sim.countdown = 0
+		for q in sim.model.roster: q.hp = 80
+		player.hp = 100
+		sim.grant(0,100)
+		sim.model.clock = 120
+		sim.tick(1.0/60)
+		if n<4:
+			sim.tick(45.1)
+			check(player.picked==n+1,"Validation automatique en réseau")
 	game.state = sim.snapshot()
 	await process_frame
 	await shot("resultat")
-	check(sim.model.winners==[0],"Départage par XP")
+	check(sim.model.winners==[0] and player.wins==5,"Cinq rounds au chrono")
 	for mode in 3:
 		game.back()
 		game.ores = mode!=2
@@ -163,11 +238,11 @@ func exercise() -> void:
 		sim.countdown = 0
 		check(sim.mobs.size()==(0 if mode==1 else 30) and sim.ore_keys.size()==(0 if mode==2 else 11),"Sources "+str(mode))
 		if "--long" in OS.get_cmdline_user_args():
-			for i in 36005:
+			for i in 38000:
 				if sim.model.ended: break
 				sim.tick(1.0/60)
 				if i%120==0: await physics_frame
-			print("Résultat ",mode," ",sim.now," ",sim.model.winners," ",sim.model.roster.map(func(t):return [t.level,t.lives,t.kills]))
-			check(sim.model.ended and not sim.model.winners.is_empty(),"Fin de manche")
+			print("Résultat ",mode," ",sim.now," ",sim.model.winners," ",sim.model.roster.map(func(t):return [t.level,t.wins,t.kills]))
+			check(sim.model.ended and sim.model.results.size()==5 and not sim.model.winners.is_empty(),"Fin de manche")
 	game.back()
 	quit(1 if failed else 0)

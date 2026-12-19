@@ -1,6 +1,6 @@
-# SpellDraft V2.1 • La carrière
+# SpellDraft V3.0 • La Carrière
 
-Objectif du chacun pour soi à cinq : être le dernier mage en vie. Chacun a trois vies et garde ses améliorations après une mort.
+Choisis ta classe et **trois cartes parmi huit**. À cinq dans la Carrière, le dernier en vie gagne une couronne. Après cinq rounds, le joueur qui a le plus de couronnes remporte la partie. Les éliminations puis l’XP totale départagent les égalités. Une égalité parfaite partage la victoire.
 
 ## Ouvrir la partie
 
@@ -10,13 +10,31 @@ Objectif du chacun pour soi à cinq : être le dernier mage en vie. Chacun a tro
 
 ## Première manche avec quatre bots
 
-Choisis **Faille** puis **Jouer avec 4 bots**. Sur la minicarte, les points bleus représentent les minerais et les groupes rouges les monstres. Un minerai et deux monstres donnent ensemble les 100 XP du premier choix. Un filon doré apparaît au centre après 45 secondes.
+Choisis **Arcaniste → Choisir mes 3 améliorations → Suggestion → Jouer avec 4 bots**. Pour personnaliser ta sélection, clique sur une carte déjà choisie pour la retirer, puis sur sa remplaçante.
+
+| Classe | PV de base | Attaque et talent |
+| --- | ---: | --- |
+| Arcaniste | 120 | Faille lance deux fronts de plus toutes les trois attaques. |
+| Guerrier | 135 | Gantelet rend 5 PV par frappe réussie, même si tu touches plusieurs ennemis. |
+| Assassin | 100 | Lance Rayon dans les deux secondes après une roulade pour garantir un critique. |
+| Bastion | 160 | Égide repousse à 360°. Le tank réduit les dégâts des attaques de 10 %. |
+| Rôdeur | 115 | Palet rebondit une fois de plus et inflige 30 % de dégâts supplémentaires après rebond. |
+
+Un round dure **deux minutes au maximum**. Dès 30 secondes, le cercle se referme. Reste à l’intérieur pour éviter les dégâts. Si tu es éliminé, utilise **V** pour suivre les survivants. Au chrono, les PV restants, les éliminations du round puis l’XP du round départagent les survivants. Si les derniers joueurs tombent ensemble, chacun reçoit une couronne.
+
+**100 XP = un niveau = un choix entre deux rounds**, jusqu’au niveau 30. Par exemple, avec 250 XP depuis le départ, tu choisis deux cartes et gardes 50 XP. Tu peux dépenser tes choix même après une élimination. Jusqu’à deux sorts automatiques peuvent compléter ton attaque. Un sort au niveau 6 évolue si tu possèdes aussi l’attribut indiqué.
+
+Valide avec **Prêt** ou **Entrée**, même sans carte à dépenser. En solo, prends tout ton temps. En réseau, les choix restants sont automatiques après 45 secondes. Tout le monde repart à pleine santé avec ses cartes et son XP. Au cinquième round, l’XP compte encore pour le classement.
+
+## Dans l’arène
+
+Sur la minicarte, les points bleus représentent les minerais et les groupes rouges les monstres. Un minerai et deux monstres donnent ensemble les 100 XP du premier choix. Un filon doré apparaît au centre après 45 secondes.
 
 - Bouge avec ZQSD, WASD ou les flèches. Maintiens Maj pour marcher.
 - Vise à la souris. Maintiens le clic gauche pour répéter ton attaque.
 - Saute avec Espace au-dessus des attaques basses. Roule avec E ou le clic droit sous les tirs. Sors des cercles annoncés avant les impacts verticaux.
 - Maintiens F près d’un cristal pour l’extraire. Un coup reçu interrompt la récolte.
-- Clique sur une carte ou presse 1, 2, 3 ou 4. T masque et rouvre les cartes. Le combat continue pendant le choix.
+- Entre les rounds, clique sur une carte ou presse 1, 2, 3 ou 4. Tu disposes de deux relances pour toute la partie.
 - Ajoute jusqu’à deux sorts automatiques. Survole le nom d’un sort pour découvrir son évolution.
 - Affiche la carte avec C et maintiens Tab pour voir les résultats. Après élimination, V change le mage suivi. F11 bascule le plein écran. Échap ouvre le menu.
 
@@ -24,8 +42,8 @@ Choisis **Faille** puis **Jouer avec 4 bots**. Sur la minicarte, les points bleu
 
 Utilisez tous la même version. L’un de vous héberge la partie. Les quatre autres ont besoin de son adresse IPv4 privée, par exemple celle donnée par `tailscale ip -4` sur le PC hôte.
 
-1. L’hôte choisit son attaque et les sources d’XP, puis **Partie en réseau → Héberger**.
-2. Les quatre autres choisissent leur attaque, puis **Partie en réseau**. Chacun saisit l’adresse de l’hôte et clique sur **Rejoindre**.
+1. L’hôte choisit sa classe, ses trois cartes et les sources d’XP, puis **Partie en réseau → Héberger**.
+2. Les quatre autres choisissent leur classe et leurs trois cartes, puis **Partie en réseau**. Chacun saisit l’adresse de l’hôte et clique sur **Rejoindre**.
 3. Quand cinq mages sont prêts, la manche démarre après trois secondes. L’hôte arbitre les actions. Un bot remplace un invité qui part. Si l’hôte quitte, le salon ferme. La partie en réseau continue même si un joueur ouvre son menu.
 
-Le salon utilise UDP 24721 sans mot de passe. Réservez-le à un réseau privé de confiance. Il n’est pas destiné à une exposition publique. Pour une nouvelle manche à cinq, revenez au menu et recréez le salon.
+Le salon utilise UDP 24721 sans mot de passe. Réservez-le à un réseau privé de confiance. Il n’est pas destiné à une exposition publique. Pour une nouvelle partie à cinq, revenez au menu et recréez le salon.

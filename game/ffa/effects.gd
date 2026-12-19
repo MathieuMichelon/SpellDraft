@@ -66,6 +66,11 @@ func draw_hazard(h: Array) -> void:
 	var r: float = h[4]
 	var t: float = h[5]
 	var at := project(loc)
+	var own = h[0]==game.slot
+	var evolved = own and h[1] in game.state.players[game.slot].evolved
+	if own:
+		col = Color({"roche":"ffba71","foudre":"95c8ff","mine":"ba9cff","egide":"83c7ff","aura":"ffbd58","nova":"95e2ff","poing":"ffb978","aiguille":"dda3ff"}.get(h[1],"76f2e7"))
+	if evolved: col = col.lerp(GOLD,0.45)
 	if h[1]=="aiguille":
 		var end := project(loc+dir*h[6])
 		var seg := project(loc+dir.orthogonal()*r)
@@ -85,18 +90,34 @@ func draw_hazard(h: Array) -> void:
 			for i in 17:
 				var p := loc+dir.orthogonal()*r*(float(i)/8-1)
 				line.append(project(p,0.56 if i%2 else 0.05))
+			draw_polyline(line,Color(col,0.34),9,true)
 			draw_polyline(line,col,3,true)
+			if evolved:
+				for k in range(1,17,2): draw_circle(line[k],3,GOLD)
 			draw_line(line[0],line[-1],IVORY,2,true)
 		"disque":
 			var q := project(loc,1.1)
 			draw_line(project(loc-dir*1.25,1.1),q,col,4,true)
 			draw_circle(q,maxf(4,q.distance_to(project(loc+Vector2.RIGHT*r,1.1))),Color(col,0.9))
 			draw_circle(q,4,IVORY)
+			for k in 3:
+				var a = game.elapsed*11+k*TAU/3
+				draw_arc(q,11,a,a+1.25,8,GOLD if evolved else col,2,true)
+		"egide":
+			ring(loc,r,col,t)
+			for k in 8:
+				var pos = project(loc+Vector2.from_angle(k*TAU/8+t*0.32)*r)
+				draw_line(pos,pos-Vector2(0,24*t),Color(col,0.72),5,true)
 		"poing": ring(loc,r,col,t,false,dir.angle(),deg_to_rad(h[6]))
 		"wave": ring(loc,minf(h[7],r),col,0,true)
 		"mine": ring(loc,r,col,t,true)
 		"roche","foudre":
 			ring(loc,r,col,t)
+			if h[1]=="roche":
+				var ember = at-Vector2(32,185)*(1-t*t)
+				draw_line(ember-Vector2(12,65),ember,Color(col,0.35),12,true)
+				draw_circle(ember,10,col)
+				draw_circle(ember,6,IVORY)
 			draw_circle(at,3,col)
 			draw_line(at-Vector2(0,8),at+Vector2(0,8),col,2)
 			draw_line(at-Vector2(8,0),at+Vector2(8,0),col,2)
@@ -104,11 +125,16 @@ func draw_hazard(h: Array) -> void:
 
 func world(state: Dictionary) -> void:
 	vp = Rect2(Vector2.ZERO,size).grow(360)
+	if game.overview and state.time>=state.zone_start:
+		ring(Vector2.ZERO,state.zone,RED)
 	for h in state.hazards: draw_hazard(h)
 	for s in state.moons:
 		var q = project(s[1],1.1)
 		var r = maxf(4,q.distance_to(project(s[1]+Vector2.RIGHT*s[2],1.1)))
-		draw_circle(q,r,Color(MINT if s[0]==game.slot else RED,0.84))
+		var glow = Color("c3a2ff") if s[0]==game.slot else RED
+		draw_circle(q,r*1.6,Color(glow,0.2))
+		draw_circle(q,r,Color(glow,0.84))
+		draw_arc(q,r*1.26,state.time*6,state.time*6+PI,18,IVORY,1.4,true)
 		draw_circle(q,r*0.45,IVORY)
 	for m in state.mobs:
 		if m[1]<=0: continue
@@ -149,26 +175,36 @@ func world(state: Dictionary) -> void:
 				arrow.append(project(p.pos+v))
 			draw_colored_polygon(arrow,IVORY)
 		else:
-			panel(Rect2(point.x-36,point.y-23,72,22),INK,Color(col,0.65),6)
-			label(point-Vector2(0,7),"Mage %d" % (p.id+1),13,col,true)
+			panel(Rect2(point.x-50,point.y-23,100,22),INK,Color(col,0.65),6)
+			label(point-Vector2(0,7),game.Classes.LIST[p.class_id].name+" "+str(p.id+1),13,col,true)
 		bar(point-Vector2(31,0),62,5,p.hp/p.max_hp,col)
 		if p.progress>0: bar(point+Vector2(-31,9),62,4,p.progress,GOLD)
-		if p.safe_until>state.time:
-			label(point-Vector2(0,30),"Abri %.1f" % (p.safe_until-state.time),16,MINT,true)
+		if p.ambush>state.time:
+			label(point-Vector2(0,30),"Critique %.1f" % (p.ambush-state.time),16,GOLD,true)
+	if game.overview: return
 	for e in state.events:
 		var t: float = (e.until-state.time)/e.duration
 		var pos := project(e.pos)
 		if not vp.has_point(pos): continue
 		match e.kind:
-			"damage","crit","xp","evolution":
+			"damage","crit","xp","evolution","talent":
 				var txt = str(e.value)
 				if e.kind=="xp": txt = "+%s XP" % str(snappedf(e.value,0.1))
-				var col = GOLD if e.kind in ["crit","xp"] else (MINT if e.kind=="evolution" else IVORY)
+				var col = GOLD if e.kind in ["crit","xp"] else (MINT if e.kind in ["evolution","talent"] else IVORY)
 				var loc = pos-Vector2(0,128-60*t if e.kind!="xp" else 168-40*t)
 				label(loc+Vector2(1,2),txt,20,Color(INK,t),true)
 				label(loc,txt,20,Color(col,minf(1,2*t)),true)
 			"beam": draw_line(project(e.pos,1.1),project(e.value,1.1),Color(IVORY,t),9*t,true)
 			_:
-				if e.kind in ["roche","foudre"]:
-					draw_line(pos,pos-Vector2(0,340),Color(GOLD,t),18*t,true)
+				if e.kind=="foudre":
+					var bolt = PackedVector2Array([pos])
+					for i in range(1,10):
+						bolt.append(pos+Vector2(sin(i*47+t*18)*17,-i*35))
+					draw_polyline(bolt,Color("9478ef",t),13*t,true)
+					draw_polyline(bolt,Color(IVORY,t),4*t,true)
+				if e.kind in ["roche","egide","poing","aura","nova"]:
+					for i in 12:
+						var d = Vector2.from_angle(i*2.4)
+						var q = pos+d*(1-t)*(42+i%5*11)
+						draw_line(q,q+d*12*t,Color(GOLD,t),3,true)
 				ring(e.pos,e.value,Color(GOLD,t),t)

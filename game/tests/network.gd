@@ -4,6 +4,7 @@ var game
 var submitted := false
 var jumped := false
 var airborne := false
+var fired := false
 var started: int
 var index: int
 
@@ -27,7 +28,12 @@ func run_test() -> void:
 		if game.state.is_empty(): continue
 		var s = game.state
 		var me = s.players[game.slot]
-		if index==0 and s.time>0.1 and not submitted:
+		if index==0 and s.number==1 and not submitted and s.time<0.15:
+			for p in game.sim.model.roster: p.energy = 100
+		if s.time>0.17 and me.energy>=100 and not fired:
+			game.ultimate = true
+			fired = true
+		if index==0 and s.time>1.8 and not submitted and s.players.all(func(p):return p.ult_time>=0):
 			for i in 5: game.sim.grant(i,100)
 			submitted = true
 			game.sim.model.clock = 120
@@ -37,7 +43,7 @@ func run_test() -> void:
 		if s.intermission and me.choices==0 and not me.ready: game.confirm_round()
 		if s.number==2 and s.countdown<=0 and not airborne: game.jump = true
 		if me.y>0.5: airborne = true
-		if index!=0 and s.number==2 and s.time>=1.0 and airborne and me.choices==0 and me.picked==1 and me.class_id==index and me.equipped[0]==game.Classes.LIST[index].spell:
+		if index!=0 and fired and s.number==2 and s.time>=1.0 and airborne and me.choices==0 and me.picked==1 and me.class_id==index and me.equipped[0]==game.Classes.LIST[index].spell:
 			print("CLIENT OK ",game.slot," ",me.equipped," ",me.ranks)
 			game.back()
 			quit()

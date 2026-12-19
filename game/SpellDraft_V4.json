@@ -1,5 +1,5 @@
 {
-  "version": "3.0-rounds",
+  "version": "4.0-runes",
   "starting_hp": 120,
   "move_speed": 6,
   "main_slots": 1,
@@ -175,8 +175,8 @@
       "id": "onde",
       "name": "Faille",
       "slot": "main",
-      "damage": 12,
-      "interval_s": 1.3,
+      "damage": 15,
+      "interval_s": 1.06,
       "params": {
         "width": 2.6,
         "range": 13,
@@ -231,8 +231,8 @@
       "id": "poing",
       "name": "Gantelet",
       "slot": "main",
-      "damage": 14,
-      "interval_s": 0.65,
+      "damage": 17,
+      "interval_s": 0.57,
       "params": {
         "range": 2.5,
         "angle": 100,
@@ -287,8 +287,8 @@
       "id": "disque",
       "name": "Palet",
       "slot": "main",
-      "damage": 11,
-      "interval_s": 0.92,
+      "damage": 14,
+      "interval_s": 0.75,
       "params": {
         "range": 20,
         "speed": 15,
@@ -344,12 +344,12 @@
       "id": "aiguille",
       "name": "Rayon",
       "slot": "main",
-      "damage": 20,
-      "interval_s": 1.9,
+      "damage": 26,
+      "interval_s": 1.52,
       "params": {
         "range": 25,
         "width": 0.65,
-        "windup": 0.65,
+        "windup": 0.5,
         "pierce": 0,
         "haste": 0
       },
@@ -400,8 +400,8 @@
       "id": "roche",
       "name": "Météore",
       "slot": "auto",
-      "damage": 19,
-      "interval_s": 4,
+      "damage": 24,
+      "interval_s": 3.55,
       "params": {
         "range": 17,
         "radius": 2.1,
@@ -456,8 +456,8 @@
       "id": "foudre",
       "name": "Éclair",
       "slot": "auto",
-      "damage": 12,
-      "interval_s": 3,
+      "damage": 16,
+      "interval_s": 2.7,
       "params": {
         "range": 12,
         "radius": 1.35,
@@ -512,8 +512,8 @@
       "id": "aura",
       "name": "Aura de braise",
       "slot": "auto",
-      "damage": 5,
-      "interval_s": 1.2,
+      "damage": 7,
+      "interval_s": 1.1,
       "params": {
         "radius": 2.6,
         "slow": 0,
@@ -567,8 +567,8 @@
       "id": "mine",
       "name": "Sillage",
       "slot": "auto",
-      "damage": 10,
-      "interval_s": 1.6,
+      "damage": 13,
+      "interval_s": 1.4,
       "params": {
         "radius": 1.4,
         "duration": 3,
@@ -623,8 +623,8 @@
       "id": "lune",
       "name": "Satellite",
       "slot": "auto",
-      "damage": 9,
-      "interval_s": 1.4,
+      "damage": 12,
+      "interval_s": 1.22,
       "params": {
         "radius": 0.42,
         "orbit": 2.4,
@@ -678,8 +678,8 @@
       "id": "nova",
       "name": "Nova",
       "slot": "auto",
-      "damage": 15,
-      "interval_s": 4.5,
+      "damage": 19,
+      "interval_s": 3.5,
       "params": {
         "radius": 4,
         "speed": 7,
@@ -734,8 +734,8 @@
       "id": "egide",
       "name": "Égide",
       "slot": "main",
-      "damage": 12,
-      "interval_s": 1.04,
+      "damage": 15,
+      "interval_s": 0.9,
       "params": {
         "range": 3.3,
         "angle": 360,
@@ -991,5 +991,103 @@
     "zone_start": 30,
     "zone_end": 116,
     "draft_s": 45
-  }
+  },
+  "runes": [
+    {
+      "id": "comet",
+      "role": 0,
+      "name": "Pluie astrale",
+      "text": "Chaque Faille invoque un météore de 12 dégâts sur la cible la plus proche à 16 m."
+    },
+    {
+      "id": "prism",
+      "role": 0,
+      "name": "Prisme brisé",
+      "text": "Faille libère 2 fronts de plus. Chaque front gagne 30 % de largeur."
+    },
+    {
+      "id": "sabre",
+      "role": 1,
+      "name": "Lame solaire",
+      "text": "Chaque frappe projette une lame basse sur 10 m pour 60 % des dégâts."
+    },
+    {
+      "id": "spin",
+      "role": 1,
+      "name": "Tourbillon",
+      "text": "Gantelet frappe à 360° et gagne 1 m de portée."
+    },
+    {
+      "id": "trident",
+      "role": 2,
+      "name": "Trident noir",
+      "text": "Rayon tire aussi deux traits en éventail. Une touche par cible."
+    },
+    {
+      "id": "ghost",
+      "role": 2,
+      "name": "Double obscur",
+      "text": "En fin de roulade, ton ombre tire un Rayon vers la cible la plus proche à 16 m."
+    },
+    {
+      "id": "quake",
+      "role": 3,
+      "name": "Séisme",
+      "text": "Égide propage une seconde vague sur 6 m, pour 50 % des dégâts."
+    },
+    {
+      "id": "fort",
+      "role": 3,
+      "name": "Mur de glace",
+      "text": "Un bouclier de 35 PV se reforme toutes les 9 s."
+    },
+    {
+      "id": "split",
+      "role": 4,
+      "name": "Fragmentation",
+      "text": "Quand un Palet touche, il éclate en 5 fragments à 50 % des dégâts."
+    },
+    {
+      "id": "fan",
+      "role": 4,
+      "name": "Vents jumeaux",
+      "text": "Chaque salve lance 2 palets de plus et gagne un rebond."
+    },
+    {
+      "id": "chain",
+      "role": -1,
+      "name": "Paratonnerre",
+      "text": "Tes coups envoient un éclair de 14 dégâts à un autre ennemi à 6 m. Délai de 0,7 s."
+    },
+    {
+      "id": "eruption",
+      "role": -1,
+      "name": "Dernier éclat",
+      "text": "Les ennemis que tu élimines explosent après 0,4 s. 24 dégâts dans un rayon de 3 m."
+    },
+    {
+      "id": "crater",
+      "role": -1,
+      "name": "Chute de titan",
+      "text": "Atterrir après un saut projette une vague de 16 dégâts sur 4 m."
+    },
+    {
+      "id": "blizzard",
+      "role": -1,
+      "name": "Zéro absolu",
+      "text": "Tes sorts ralentissent les cibles de 30 % pendant 1 s."
+    },
+    {
+      "id": "charge",
+      "role": -1,
+      "name": "Surcharge",
+      "text": "Ton ultime se charge 60 % plus vite et inflige 25 % de dégâts en plus."
+    },
+    {
+      "id": "phoenix",
+      "role": -1,
+      "name": "Phénix",
+      "text": "Une fois par round, un coup fatal te laisse à 30 PV et déclenche une explosion."
+    }
+  ]
 }

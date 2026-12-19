@@ -24,7 +24,7 @@ func builds() -> void:
 	d.setup(p,"onde")
 	for id in ["onde_count","onde_count","onde_damage","onde_damage","onde_width"]: d.acquire(p,id)
 	var v = d.params(p,"onde")
-	check(v.count==3 and v.damage==20 and is_equal_approx(v.width,3.2) and not v.evo,"Faille 6")
+	check(v.count==3 and v.damage==23 and is_equal_approx(v.width,3.2) and not v.evo,"Faille 6")
 	d.deal(p)
 	var token = p.token
 	check("area" in p.offer and d.submit(p,token,"reroll") and "area" in p.offer and not d.submit(p,token,"area"),"Offre garantie et jeton unique")
@@ -35,23 +35,23 @@ func builds() -> void:
 	for i in 3: d.acquire(p,"hp")
 	for i in 4: d.acquire(p,"poing_haste")
 	d.acquire(p,"poing_range")
-	check(p.hp==180 and d.params(p,"poing").damage==20,"Colosse")
+	check(p.hp==180 and d.params(p,"poing").damage==23,"Colosse")
 	for i in 3: d.acquire(p,"hp")
-	check(p.hp==240 and d.params(p,"poing").damage==26,"Recalcul sans cumul")
+	check(p.hp==240 and d.params(p,"poing").damage==29,"Recalcul sans cumul")
 	d.acquire(p,"roche")
 	for i in 3: d.acquire(p,"roche_count")
 	for i in 2: d.acquire(p,"roche_damage")
 	d.acquire(p,"power")
 	v = d.params(p,"roche")
-	check(v.evo and v.count==4 and roundi(v.damage)==32 and roundi(v.damage*0.4)==13,"Éruption")
+	check(v.evo and v.count==4 and roundi(v.damage)==37 and roundi(v.damage*0.4)==15,"Éruption")
 	for i in 2:
 		d.acquire(p,"haste")
 		d.acquire(p,"roche_haste")
 	v = d.params(p,"roche")
-	check(is_equal_approx(v.interval,4.0/1.4) and is_equal_approx(v.delay,0.95),"Cadence et annonce")
+	check(is_equal_approx(v.interval,3.55/1.4) and is_equal_approx(v.delay,0.95),"Cadence et annonce")
 	for i in 60:
 		p = {"level":1,"choices":0,"dead":false}
-		d.setup(p,d.mains[i%5])
+		game.Classes.apply(d,p,game.Classes.preset(i%5))
 		for j in range(2,31):
 			p.level = j
 			p.choices = 1
@@ -59,6 +59,8 @@ func builds() -> void:
 			var unique := {}
 			for id in p.offer: unique[id] = true
 			assert(unique.size()==3+d.stat(p,"luck"))
+			for id in p.offer:
+				if "role" in d.cards[id]: assert(id not in p.ranks and int(d.cards[id].role) in [-1,p.class_id])
 			assert(j<=18 or not p.offer.has("growth"))
 			assert(j!=2 or p.offer.any(func(id):return d.spells.has(id)))
 			assert(d.submit(p,p.token,d.pick(p.offer)))
@@ -69,6 +71,7 @@ func exercise() -> void:
 	capture = "--capture" in OS.get_cmdline_user_args()
 	game = load("res://ffa/quarry.tscn").instantiate()
 	root.add_child(game)
+	game.ui.set_process_input(false)
 	await process_frame
 	await shot("accueil")
 	builds()
@@ -82,6 +85,12 @@ func exercise() -> void:
 					var sample = {"level":1}
 					game.Classes.apply(game.catalog,sample,{"class_id":role,"picks":choices})
 					assert(sample.equipped.size()<=3)
+					game.catalog.deal(sample)
+					var rare = sample.offer.filter(func(id):return "role" in game.catalog.cards[id])
+					if rare.size()!=1 or rare.front() in choices or int(game.catalog.cards[rare.front()].role) not in [-1,role]:
+						check(false,"Rune absente ou invalide au premier niveau, offre "+str(sample.offer))
+						quit(1)
+						return
 	check(not game.Classes.valid(0,["area","area","power"]) and not game.Classes.valid(4,["hp","power","crit"]),"280 départs et rejet des doublons ou cartes étrangères")
 	for role in 5:
 		game.ui.press("role"+str(role))
@@ -100,8 +109,12 @@ func exercise() -> void:
 	await process_frame
 	for key in game.Classes.preset(0).picks:
 		game.ui.press("start/"+key)
+		check(key in game.picks,"Sélection de "+key)
 		await process_frame
 	check(game.picks.size()==3,"Sélection de trois cartes par l’interface")
+	if failed:
+		quit(1)
+		return
 	for i in 45: await process_frame
 	await shot("arsenal")
 	game.ui.press("play")

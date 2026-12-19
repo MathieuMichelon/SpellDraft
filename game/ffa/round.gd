@@ -1,6 +1,6 @@
 extends RefCounted
 
-var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://SpellDraft_V3.json"))
+var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://SpellDraft_V4.json"))
 var rule: Dictionary = config.match_rules
 var roster: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()

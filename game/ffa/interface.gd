@@ -20,6 +20,7 @@ const PASSIVES := {
 var buttons := {}
 var address := LineEdit.new()
 var stats_open := false
+var clean_view := false
 var pick_time := -10.0
 var pick_at := Vector2.ZERO
 var pick_tint := MINT
@@ -63,6 +64,12 @@ func _input(event: InputEvent) -> void:
 		stats_open = event.pressed
 		get_viewport().set_input_as_handled()
 	if not event.pressed or event.echo: return
+	if event.keycode==KEY_I and not address.has_focus():
+		game.fx.gentle = not game.fx.gentle
+		return
+	if event.keycode==KEY_M and not address.has_focus():
+		game.audio.toggle()
+		return
 	if event.keycode==KEY_F11:
 		var win := get_window()
 		win.mode = Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -87,6 +94,11 @@ func _input(event: InputEvent) -> void:
 		if event.keycode==KEY_ENTER: press("ready")
 		return
 	match event.keycode:
+		KEY_R: game.ultimate = true
+		KEY_T:
+			if game.practice: game.training((p.class_id+1)%5)
+		KEY_H:
+			if game.practice: clean_view = not clean_view
 		KEY_SPACE: game.jump = true
 		KEY_E: game.roll = true
 		KEY_C:
@@ -96,11 +108,13 @@ func _input(event: InputEvent) -> void:
 			if p.dead: game.watch_next()
 
 func press(id: String) -> void:
+	game.audio.play_cue("ready" if id in ["ready","play"] else "choice",-4.0)
 	match id:
 		"build": game.stage = 1
 		"classes": game.stage = 0
 		"preset": game.picks = Classes.preset(game.profession).picks
 		"play": game.solo()
+		"train": game.training(game.profession)
 		"network": game.stage = 2
 		"host": game.host()
 		"join": game.join_room(address.text.strip_edges())
@@ -154,6 +168,27 @@ func icon(center: Vector2, symbol: String, col: Color, radius: float) -> void:
 	draw_circle(Vector2.ZERO,30,Color(col,0.12))
 	draw_arc(Vector2.ZERO,29,0,TAU,44,Color(col,0.6),1,true)
 	match symbol:
+		"comet","crater","eruption":
+			draw_circle(Vector2(-6,7),8,col)
+			for i in 3:
+				var pos = Vector2(-14+6*i,3+6*i)
+				draw_line(pos,pos+Vector2(16,-18),col,2.4,true)
+		"prism","trident","fan","split":
+			for i in [-1,0,1]:
+				var dir = Vector2.UP.rotated(i*0.76)
+				draw_line(Vector2(0,12),dir*17,col,2.6,true)
+				draw_circle(dir*17,3.8,col)
+		"sabre","spin","quake","charge":
+			for i in 3:
+				var a = i*TAU/3
+				draw_arc(Vector2.ZERO,16,a,a+1.6,14,col,3,true)
+				draw_line(Vector2.from_angle(a)*16,Vector2.from_angle(a+1.3)*5,col,3,true)
+		"fort","blizzard","ghost","phoenix","chain":
+			for i in 6:
+				var d = Vector2.from_angle(i*PI/3)
+				draw_line(d*9,d*17,col,2.5,true)
+				draw_line(d*16,d.rotated(0.52)*10,col,2,true)
+			draw_circle(Vector2.ZERO,6,col)
 		"onde","speed","roll","mine","reserve","jump":
 			for i in 3:
 				var p := Vector2(0,-12+i*9)
@@ -197,7 +232,7 @@ func menu() -> void:
 	var limit := size.x*0.46
 	draw_rect(Rect2(0,0,limit,size.y),shade)
 	draw_polygon(PackedVector2Array([Vector2(limit,0),Vector2(size.x*0.67,0),Vector2(size.x*0.67,size.y),Vector2(limit,size.y)]),PackedColorArray([shade,clear,clear,shade]))
-	label(Vector2(x,y+53),"G5    /    LA CARRIÈRE        •        BATTLE ROYALE",14,MINT)
+	label(Vector2(x,y+53),"G5    /    LA CARRIÈRE        •        RUNES ET ULTIMES",14,MINT)
 	label(Vector2(x,y+124),"SpellDraft",63,IVORY,false,title)
 	label(Vector2(x,y+162),"5 rounds de 2 min     •     Dernier en vie, une couronne",18,DIM)
 	label(Vector2(x,y+214),"Choisis ta classe",24,GOLD,false,title)
@@ -216,9 +251,12 @@ func menu() -> void:
 		label(rect.position+Vector2(434,39),"%d PV" % role.hp,15,DIM)
 	button("build",Rect2(x,y+616,525,55),"Choisir mes 3 améliorations    →",true,19)
 	var tx := size.x*0.5+278
-	panel(Rect2(tx-228,y+536,456,131),INK,Color(c.color),14)
-	label(Vector2(tx,y+574),c.talent,23,Color(c.color),true,title)
-	draw_multiline_string(font,Vector2(tx-202,y+608),c.text,HORIZONTAL_ALIGNMENT_CENTER,404,17,3,IVORY,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND)
+	var ult = Classes.ULTIMATES[game.profession]
+	panel(Rect2(tx-241,y+523,482,176),INK,Color(c.color),14)
+	label(Vector2(tx,y+550),c.talent,20,Color(c.color),true,title)
+	draw_multiline_string(font,Vector2(tx-222,y+576),c.text,HORIZONTAL_ALIGNMENT_CENTER,444,15,2,IVORY,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND)
+	label(Vector2(tx,y+630),"R     /     "+ult[0].to_upper(),16,GOLD,true)
+	draw_multiline_string(font,Vector2(tx-220,y+655),ult[1],HORIZONTAL_ALIGNMENT_CENTER,440,15,2,IVORY,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND)
 	if game.status!="": label(Vector2(x,y+698),game.status,15,RED)
 
 func number(value: float) -> String:
@@ -263,8 +301,9 @@ func loadout_screen(c) -> void:
 		button("ores",Rect2(x+166,y+596,152,52),"Minerais   "+("OUI" if game.ores else "NON"),false,14)
 		button("mobs",Rect2(x+331,y+596,153,52),"Monstres   "+("OUI" if game.monsters_on else "NON"),false,14)
 		if game.picks.size()==3:
-			button("play",Rect2(x+570,y+596,263,52),"Jouer avec 4 bots",true,18)
-			button("network",Rect2(x+851,y+596,252,52),"Partie en réseau",false,17)
+			button("train",Rect2(x+500,y+596,144,52),"Essai libre",false,16)
+			button("play",Rect2(x+660,y+596,219,52),"Jouer avec 4 bots",true,17)
+			button("network",Rect2(x+895,y+596,208,52),"Partie en réseau",false,17)
 		else:
 			label(Vector2(x+840,y+629),"Encore %d carte(s) à choisir" % (3-game.picks.size()),18,GOLD,true)
 	particles()
@@ -316,6 +355,7 @@ const SIGILS := {
 const UNITS := {"width":"de largeur","radius":"de rayon","range":"de portée","haste":"de cadence","angle":"d’arc","slow":"de ralentissement","push":"de recul","duration":"de durée"}
 
 func tint_for(id) -> Color:
+	if "role" in game.catalog.cards[id]: return Color("ff947a")
 	if id in game.catalog.spells: return Color("c2abff")
 	return GOLD if "field" in game.catalog.cards[id] else MINT
 
@@ -336,7 +376,11 @@ func card(id,rect: Rect2,p,n: int) -> void:
 	var detail = ""
 	var hint = ""
 	var rank = 1 if start else p.ranks.get(id,0)+1
-	if id in game.catalog.spells:
+	if "role" in entry:
+		category = "RUNE DE CLASSE" if entry.role>=0 else "RUNE RARE"
+		detail = entry.text
+		hint = "Effet permanent   •   Unique"
+	elif id in game.catalog.spells:
 		category = "SORT AUTO"
 		detail = PASSIVES[id]
 		hint = "Évolution   •   "+entry.evolution.name
@@ -369,7 +413,14 @@ func card(id,rect: Rect2,p,n: int) -> void:
 	if hint.begins_with("Évolution !"): tint = GOLD
 	var at = rect.position
 	var bg := Color("151f36").lerp(tint,0.19 if selected else (0.12 if hover else 0.035))
-	panel(rect,bg,tint if selected or hover else EDGE,14)
+	panel(rect,bg,tint if selected or hover or "role" in entry else EDGE,14)
+	if "role" in entry:
+		var top = at+Vector2(rect.size.x*0.5,2)
+		draw_line(top-Vector2(35,0),top+Vector2(35,0),tint,3,true)
+		for j in 9:
+			var f = fmod(game.elapsed*0.39+j*0.342,1)
+			var pos = at+Vector2(17+fmod(j*71.8,rect.size.x-33),rect.size.y-12-(rect.size.y-25)*f)
+			draw_circle(pos,1.8,Color(tint,0.42*sin(PI*f)))
 	if selected or hover: panel(rect.grow(-4),Color.TRANSPARENT,Color(tint,0.35),11)
 	var center = at+Vector2(37,36) if start else at+Vector2(rect.size.x/2,80)
 	if not start or hover or selected:
@@ -392,6 +443,20 @@ func card(id,rect: Rect2,p,n: int) -> void:
 		draw_multiline_string(font,at+Vector2(17,226),detail,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x-34,16,4,IVORY,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND)
 		label(at+Vector2(x,317),hint,14,tint,true)
 
+func crown(point: Vector2) -> void:
+	var o = point+Vector2.UP*sin(game.elapsed*2.7)*3
+	draw_set_transform(o)
+	var points = PackedVector2Array([Vector2(-19,-11),Vector2(-8,-3),Vector2(0,-15),Vector2(8,-3),Vector2(19,-11),Vector2(14,9),Vector2(-14,9)])
+	draw_colored_polygon(points,GOLD)
+	draw_line(Vector2(-14,13),Vector2(14,13),GOLD,3,true)
+	draw_circle(Vector2.ZERO,3,INK)
+	for i in 12:
+		var t = fmod(game.elapsed*0.55+0.618*i,1.0)
+		var d = Vector2.from_angle(i*2.4)
+		var pos = d*(18+t*32)
+		draw_line(pos,pos+5*d,Color(GOLD,sin(PI*t)),2,true)
+	draw_set_transform(Vector2.ZERO)
+
 func draw_cards(s,p) -> void:
 	var cx = size.x/2
 	var y = size.y/2-360
@@ -404,6 +469,9 @@ func draw_cards(s,p) -> void:
 	var names := PackedStringArray()
 	for i in result.winners: names.append("J%d" % (i+1))
 	draw_rect(Rect2(Vector2.ZERO,size),Color("080f22ee"))
+	if victory:
+		crown(Vector2(cx-208,y+41))
+		crown(Vector2(cx+208,y+41))
 	label(Vector2(cx,y+46),"ROUND %d / %d      •      %s" % [s.number,s.rounds,"COURONNE GAGNÉE" if victory else "VICTOIRE DE "+", ".join(names)],16,GOLD,true)
 	label(Vector2(cx,y+102),"Affine ton arsenal" if p.choices>0 else "Prêt pour la suite ?",40,IVORY,true,title)
 	label(Vector2(cx,y+143),"%s    •    +%d XP    •    Niveau %d    •    %d choix en attente" % [Classes.LIST[p.class_id].name,p.total-p.round_start_xp,p.level,p.choices],18,MINT,true)
@@ -453,6 +521,7 @@ func scoreboard(s) -> void:
 		if s.winners.size()>1: heading = "Égalité   •   "+", ".join(names)
 	panel(Rect2(center-Vector2(365,225),Vector2(730,450)),INK,GOLD,16)
 	label(center-Vector2(0,164),heading,26,GOLD,true,title)
+	if ended and game.slot in s.winners: crown(center-Vector2(0,269))
 	for j in 5: label(center+Vector2(-246+j*125,-103),["Classe","Couronnes","Niveau","Kills","XP"][j],15,DIM,true)
 	var rows = s.players.duplicate()
 	rows.sort_custom(func(a,b): return [a.wins,a.kills,a.total]>[b.wins,b.kills,b.total])
@@ -466,6 +535,45 @@ func scoreboard(s) -> void:
 		if not game.online: button("again",Rect2(center+Vector2(7,142),Vector2(180,48)),"Rejouer",true)
 	else: label(center+Vector2(0,170),"Relâche Tab pour revenir",15,DIM,true)
 
+func ability_bar(s,p) -> void:
+	var cx = size.x/2
+	var y = size.y-102
+	var charged = p.energy>=100
+	var ult = Classes.ULTIMATES[p.class_id]
+	var color = GOLD if charged else Color(Classes.LIST[p.class_id].color)
+	var center = Vector2(cx,y)
+	var rect = Rect2(cx-150,y-29,300,58)
+	panel(rect,INK,color,12)
+	if charged:
+		var breath = 0.5+0.5*sin(game.elapsed*5)
+		panel(rect.grow(3+2*breath),Color(GOLD,0.04),Color(GOLD,0.55*breath),14)
+		for j in 12:
+			var f = fmod(game.elapsed*0.87+j*0.24,1)
+			draw_circle(center+Vector2(fmod(j*87,298)-149,-27-f*25),2.0,Color(GOLD,sin(PI*f)))
+	panel(Rect2(cx-138,y-18,36,36),color,INK,7)
+	label(center+Vector2(-120,6),"R",19,INK,true)
+	label(center+Vector2(-88,-1),ult[0],17,IVORY,false,title)
+	label(center+Vector2(108,-1),"PRÊT" if charged else "%d %%" % p.energy,14,color,true)
+	bar(center+Vector2(-88,9),220,5,p.energy/100.0,color)
+	if rect.has_point(get_local_mouse_position()):
+		panel(Rect2(cx-213,y-111,426,73),INK,color)
+		draw_multiline_string(font,Vector2(cx-196,y-82),ult[1],HORIZONTAL_ALIGNMENT_CENTER,392,15,2,IVORY,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND)
+	if s.time-p.ult_time<1.1 and s.time>=0 and p.pos.length()<=s.zone and not (s.time>=s.zone_start-5 and s.time<s.zone_start):
+		var name = ult[0].to_upper()
+		panel(Rect2(cx-135,74,270,42),INK,GOLD,14)
+		label(Vector2(cx,102),name,19,GOLD,true,title)
+	var slot = 0
+	for rune in game.catalog.data.runes:
+		if not p.ranks.has(rune.id): continue
+		var point = Vector2(41+(slot%6)*45,344+floori(slot/6.0)*44)
+		draw_circle(point,21,INK)
+		icon(point,rune.id,Color("ffab8b"),18)
+		if point.distance_to(get_local_mouse_position())<=20:
+			panel(Rect2(18,415,304,139),INK,GOLD)
+			label(Vector2(36,448),rune.name,18,GOLD,false,title)
+			draw_multiline_string(font,Vector2(36,477),rune.text,HORIZONTAL_ALIGNMENT_LEFT,267,15,4,IVORY,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND)
+		slot += 1
+
 func _draw() -> void:
 	buttons.clear()
 	if game==null: return
@@ -474,6 +582,7 @@ func _draw() -> void:
 		menu()
 		return
 	var p = s.players[game.slot]
+	if game.practice and clean_view and not game.overlay: return
 	var cx = size.x/2
 	var cy = size.y/2
 	if s.intermission and not game.overlay:
@@ -500,8 +609,12 @@ func _draw() -> void:
 	label(Vector2(35,116),"%d / %d PV" % [ceili(p.hp),p.max_hp],15,MINT)
 	label(Vector2(188,116),"%d / 100 XP" % p.xp,15,GOLD)
 	var left := maxi(0,ceili(s.duration-s.time))
-	panel(Rect2(cx-178,20,356,46),INK,EDGE)
-	label(Vector2(cx,50),"Round %d / %d     •     %02d:%02d     •     %d en lice" % [s.number,s.rounds,left/60,left%60,s.players.filter(func(q): return not q.dead).size()],18,IVORY,true)
+	if game.practice:
+		panel(Rect2(cx-228,20,456,46),INK,EDGE)
+		label(Vector2(cx,50),"Essai libre     •     T   Changer de classe     •     H   Interface",16,GOLD,true)
+	else:
+		panel(Rect2(cx-178,20,356,46),INK,EDGE)
+		label(Vector2(cx,50),"Round %d / %d     •     %02d:%02d     •     %d en lice" % [s.number,s.rounds,left/60,left%60,s.players.filter(func(q): return not q.dead).size()],18,IVORY,true)
 	if p.choices>0 and s.winners.is_empty():
 		label(Vector2(30,302),"%d choix après le round" % p.choices if s.number<s.rounds else "Dernier round",16,GOLD)
 	if not game.overview and not p.dead and s.time>=s.zone_start and p.pos.length()>s.zone:
@@ -518,7 +631,7 @@ func _draw() -> void:
 		var core = s.ores[10]
 		panel(Rect2(size.x-202,214,184,30),INK,EDGE)
 		label(Vector2(size.x-110,235),"Filon central   "+("%d s" % ceili(core) if core>0 else "•   prêt"),14,GOLD,true)
-		if core>0 and core<=5 and p.pos.length()<=s.zone: label(Vector2(cx,102),"Filon central dans %d s" % ceili(core),20,GOLD,true)
+		if core>0 and core<=5 and s.time-p.ult_time>=1.1 and p.pos.length()<=s.zone: label(Vector2(cx,102),"Filon central dans %d s" % ceili(core),20,GOLD,true)
 	for i in 3:
 		var y = 148+42*i
 		if i>=p.equipped.size():
@@ -538,6 +651,7 @@ func _draw() -> void:
 		panel(Rect2(cx-204,size.y-117,408,52),INK,EDGE)
 		label(Vector2(cx,size.y-84),"Éliminé   •   V pour changer de caméra",18,GOLD,true)
 	if not p.dead:
+		ability_bar(s,p)
 		var y = size.y-56
 		panel(Rect2(cx-452,y-9,904,50),INK,EDGE)
 		var keys = [["ZQSD","Bouger"],["Maj","Marcher"],["Espace","Saut"],["E","Roulade"],["Clic","Tirer"],["F","Extraire"],["C","Carte"],["Tab","Scores"]]
@@ -558,7 +672,7 @@ func _draw() -> void:
 		label(Vector2(cx,cy-105),"Partie en cours" if game.online else "Pause",31,IVORY,true,title)
 		label(Vector2(cx,cy-56),"Vise à la souris et maintiens le clic gauche pour tirer.",17,DIM,true)
 		label(Vector2(cx,cy-24),"E ou clic droit pour rouler. Maintiens F près d’un filon.",17,DIM,true)
-		label(Vector2(cx,cy+8),"Cartes entre les rounds. F11 pour le plein écran.",17,DIM,true)
-		if game.online: label(Vector2(cx,cy+42),"Quitter en tant qu’hôte ferme la partie.",15,GOLD,true)
-		button("back",Rect2(cx-205,cy+75,193,51),"Quitter la partie")
+		label(Vector2(cx,cy+8),"R pour l’ultime. F11 plein écran. M son "+("coupé" if game.audio.muted else "activé"),17,DIM,true)
+		label(Vector2(cx,cy+39),"I   •   Effets "+("atténués" if game.fx.gentle else "complets")+("   /   Quitter ferme le salon si tu héberges." if game.online else ""),15,GOLD,true)
+		button("back",Rect2(cx-205,cy+75,193,51),"Retour au menu" if game.practice else "Quitter la partie")
 		button("pause",Rect2(cx+12,cy+75,193,51),"Reprendre",true)

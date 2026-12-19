@@ -30,6 +30,11 @@ var pivot: Node3D
 var torso: Node3D
 var feet: Array[Node3D] = []
 var staff: Node3D
+var arms: Array[Node3D] = []
+var scarf: Node3D
+var hat: Node3D
+var stride := 0.0
+var lean := 0.0
 var marker: Node3D
 var trail_clock := 0.0
 
@@ -44,8 +49,10 @@ func _ready() -> void:
 		art.ball(foot,Vector3(0,-0.19,0.06),Vector3(0.14,0.14,0.21),"281932")
 		art.tube(foot,Vector3(0,-0.07,0),0.105,0.115,0.29,"532f39")
 		feet.append(foot)
-		art.ball(torso,Vector3(side*0.38,0.79,0.01),Vector3(0.15,0.24,0.17),"443389")
-		art.ball(torso,Vector3(side*0.42,0.68,0.13),Vector3(0.12,0.125,0.13),"753f32")
+		var arm = art.group(torso,Vector3(side*0.38,0.95,0))
+		arms.append(arm)
+		art.ball(arm,Vector3(0,-0.16,0.01),Vector3(0.15,0.24,0.17),"443389")
+		art.ball(arm,Vector3(side*0.04,-0.27,0.13),Vector3(0.12,0.125,0.13),"753f32")
 	art.tube(torso,Vector3.UP*0.69,0.44,0.27,0.72,"4936ae")
 	art.tube(torso,Vector3.UP*0.355,0.45,0.44,0.073,"e7ac49")
 	art.tube(torso,Vector3.UP*0.7,0.38,0.36,0.12,"542638")
@@ -55,9 +62,9 @@ func _ready() -> void:
 		art.ball(torso,Vector3(side*0.137,1.28,0.34),Vector3(0.057,0.092,0.044),"+fff5ae")
 	art.tube(torso,Vector3.UP*1.01,0.39,0.43,0.17,"f45c31")
 	art.tube(torso,Vector3.UP*1.08,0.43,0.43,0.065,"ffb43c")
-	var scarf := art.tube(torso,Vector3(-0.15,0.82,-0.44),0.12,0.1,0.75,"f35a32",5)
+	scarf = art.tube(torso,Vector3(-0.15,0.82,-0.44),0.12,0.1,0.75,"f35a32",5)
 	scarf.rotation = Vector3(0.94,0,-0.32)
-	var hat := art.group(torso,Vector3.UP*1.49)
+	hat = art.group(torso,Vector3.UP*1.49)
 	hat.name = "Chapeau"
 	hat.rotation.x = -0.38
 	art.tube(hat,Vector3.ZERO,0.77,0.74,0.064,"f0ac48",16)
@@ -67,7 +74,7 @@ func _ready() -> void:
 	art.ball(hat,Vector3(0,0.23,0.44),Vector3(0.115,0.12,0.068),"ffd85e")
 	art.ball(hat,Vector3(0,0.23,0.492),Vector3(0.077,0.084,0.04),"+55fff5")
 	art.ball(hat,Vector3(-0.51,0.71,0.03),Vector3.ONE*0.067,"ffcf55")
-	staff = art.group(torso,Vector3(-0.5,0.73,0.16))
+	staff = art.group(arms[0],Vector3(-0.12,-0.22,0.16))
 	art.tube(staff,Vector3.ZERO,0.037,0.048,1.34,"743728",7)
 	art.tube(staff,Vector3.UP*0.62,0.07,0.146,0.18,"ffbb4e",7)
 	art.facets(staff,[[Vector3.UP*0.69,0.02],[Vector3.UP*0.91,0.15],[Vector3.UP*1.14,0.001]],["27ceff","73fff7","2af5df"],5)
@@ -161,14 +168,15 @@ func step(delta: float, direction: Vector3, walking: bool) -> void:
 func animate_body(delta: float, speed: float) -> void:
 	var airborne := position.y>0.04 if terrain else not is_on_floor()
 	phase += delta*speed*2.35
-	var stride := sin(phase)*minf(1,speed/4.0)
+	stride = sin(phase)*minf(1,speed/4.0)
 	var spin := 1.0-roll_left/ROLL_TIME
 	var tuck := sin(PI*spin)
 	pivot.rotation.y = lerp_angle(pivot.rotation.y,atan2(facing.x,facing.z),1.0 if roll_left>0 else 1.0-exp(-22*delta))
 	pivot.rotation.x = TAU*spin if roll_left>0 else 0.0
 	pivot.scale = Vector3.ONE*(1.0-0.35*tuck)
 	torso.position.y = -0.86 + (0.02*sin(time*3) if speed==0 else absf(stride)*0.084)
-	torso.rotation.x = 0.16*tuck + 0.017*speed
+	lean = 0.16*tuck + 0.017*speed
+	torso.rotation.x = lean
 	staff.rotation.x = 0.15 + stride*0.21
 	for i in 2:
 		var signum := 1 if i==0 else -1
@@ -185,3 +193,57 @@ func pulse(small := false) -> void:
 	tween.tween_property(ring,"scale",Vector3.ONE*(0.1 if small else 2.8),0.32)
 	tween.tween_property(ring.material_override,"albedo_color:a",0.0,0.32)
 	tween.chain().tween_callback(ring.queue_free)
+
+# Poses additives dans le repère du personnage. Le corps physique reste inchangé.
+func pose(role: int, clock: float, attack: float, ultimate: float, hurt: float, mining: bool) -> void:
+	var wind = [0.09,0.18,0.5,0.26,0.11][role]
+	var lift = smoothstep(0.0,wind,attack)*(1.0-smoothstep(wind,wind+0.29,attack))
+	var release = smoothstep(wind*0.68,wind+0.045,attack)*(1.0-smoothstep(wind+0.08,wind+0.32,attack))
+	var charge = sin(PI*clampf(ultimate/0.85,0,1))
+	var recoil = sin(PI*clampf(hurt/0.23,0,1))
+	var sway = sin(clock*2.7)
+	var pick = sin(clock*16.0)*0.46 if mining else 0.0
+	var a = arms[0]
+	var b = arms[1]
+	a.rotation = Vector3(0.26*stride+0.06*sway-pick,0,-0.09)
+	b.rotation = Vector3(-0.34*stride-0.09*sway-pick,0,0.09)
+	var twist = 0.0
+	var bend = 0.0
+	match role:
+		0:
+			twist = -0.5*lift+0.9*release
+			a.rotation.x += -1.05*lift+0.78*release
+			a.rotation.z -= 0.45*lift
+			b.rotation.x -= release*1.35
+			bend = 0.25*release-0.14*lift
+		1:
+			twist = -1.36*lift+2.42*release
+			a.rotation += Vector3(-1.48*lift+0.84*release,0,-lift)
+			b.rotation.x += 0.68*release
+			bend = 0.37*release
+			if ultimate<1.38:
+				twist += TAU*3*smoothstep(0,1.38,ultimate)
+				a.rotation.z -= 1.18
+		2:
+			a.rotation.x -= lift*1.54
+			b.rotation.x -= lift*1.54
+			a.rotation.z -= 0.62*lift-0.8*release
+			b.rotation.z += 0.62*lift-0.8*release
+			bend = -0.18*lift+0.38*release
+		3:
+			a.rotation.x -= 0.48*lift
+			b.rotation.z += lift*0.64
+			twist = -0.65*lift+1.25*release
+			bend = -0.23*lift+0.45*release
+		4:
+			a.rotation.x -= 0.7*lift
+			b.rotation.x -= 1.48*lift-0.9*release
+			b.rotation.z += 0.65*lift
+			twist = -0.77*lift+0.44*release
+			bend = -0.2*release
+	a.rotation.z -= 1.2*charge
+	b.rotation.z += 1.2*charge
+	torso.rotation = Vector3(lean+bend+pick*0.4-recoil*0.32,twist,0.04*sway+0.19*recoil)
+	hat.rotation = Vector3(-0.38+0.05*sway-bend*0.6,0,-twist*0.045)
+	scarf.rotation = Vector3(0.94+absf(stride)*0.39+0.09*sin(8*clock),-0.5*sin(5*clock)-0.25*twist,-0.32)
+	staff.rotation.x = 0.15+stride*0.21+1.17*release

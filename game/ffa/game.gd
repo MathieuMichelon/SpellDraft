@@ -3,7 +3,7 @@ extends "res://ffa/view.gd"
 const Sim = preload("res://ffa/simulation.gd")
 const Catalog = preload("res://ffa/draft.gd")
 const PORT := 24721
-var catalog = Catalog.new(JSON.parse_string(FileAccess.get_file_as_string("res://SpellDraft_V3.json")),0)
+var catalog = Catalog.new(JSON.parse_string(FileAccess.get_file_as_string("res://SpellDraft_V4.json")),0)
 var sim
 var state := {}
 var slot := 0
@@ -20,12 +20,19 @@ var ready_loadouts := {}
 var lobby_count := 0
 var status := ""
 var overlay := false
+var practice := false
+var ultimate := false
 var jump := false
 var roll := false
 var suppress_fire := false
 var frame := 0
 var last_input := {}
 var match_id := 0
+# Un instantané incomplet est abandonné dès le suivant sur le canal ordonné.
+const BLOCK_SIZE := 1050
+var receiving := -1
+var parts_seen := 0
+var assembly := PackedByteArray()
 @onready var ui = $HUD/Interface
 
 func _ready() -> void:
@@ -45,6 +52,17 @@ func solo() -> void:
 	for i in 4: selected.append(Classes.preset((profession+i+1)%5))
 	start_round(selected,[false,true,true,true,true])
 
+func training(index: int) -> void:
+	if online or index<0 or index>=5 or not Classes.valid(profession,picks): return
+	var selected = [loadout() if index==profession else Classes.preset(index)]
+	for i in 4: selected.append(Classes.preset((index+i+1)%5))
+	practice = true
+	sim = Sim.new(bodies,selected,[false,false,false,false,false],false,false,71)
+	sim.make_training_room()
+	state = sim.snapshot()
+	fx.reset()
+	enter()
+
 func start_round(selected: Array, bots: Array) -> void:
 	match_id += 1
 	sim = Sim.new(bodies,selected,bots,ores,monsters_on,randi(),online)
@@ -52,11 +70,13 @@ func start_round(selected: Array, bots: Array) -> void:
 	enter()
 
 func enter() -> void:
+	ui.stats_open = false
 	follow = slot
 	camera_snap = true
 	overview = false
 	overlay = false
 	last_round = state.number
+	ultimate = false
 	roll = false
 	jump = false
 	suppress_fire = true
@@ -151,6 +171,8 @@ func lost() -> void:
 	status = "Connexion à l’hôte interrompue."
 
 func back() -> void:
+	practice = false
+	ui.clean_view = false
 	if online:
 		online = false
 		multiplayer.multiplayer_peer.close()
@@ -158,6 +180,8 @@ func back() -> void:
 	joined = false
 	slot = 0
 	match_id = 0
+	receiving = -1
+	assembly.clear()
 	peers.clear()
 	ready_loadouts.clear()
 	last_input.clear()
@@ -182,14 +206,17 @@ func command(number: int, direction: Vector2, aim: Vector2, shooting: bool, walk
 	last_input[sender] = frame
 
 @rpc("any_peer","call_remote","reliable")
-func action(number: int, key: String, token: int) -> void:
+func action(number: int, key: String, token: int, aim := Vector2.UP) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sim==null or match_id!=number or not peers.has(sender): return
 	var i = peers[sender]
 	if key=="ready":
 		sim.confirm(i,token)
-	elif key in ["jump","roll"]:
-		if not sim.model.round_over and sim.countdown<=0 and not sim.model.roster[i].dead: sim.controls[i][key] = true
+	elif key in ["jump","roll","ultimate"]:
+		if not sim.model.round_over and sim.countdown<=0 and not sim.model.roster[i].dead:
+			sim.controls[i][key] = true
+			if key=="ultimate" and aim.is_finite() and aim.length_squared()>0.01:
+				sim.controls[i].ult_aim = aim.normalized()
 	else: sim.choose(i,token,key)
 
 func confirm_round() -> void:
@@ -205,9 +232,17 @@ func select_card(id: String) -> void:
 	suppress_fire = true
 
 @rpc("authority","call_remote","unreliable_ordered",2)
-func update_world(number: int, packet: PackedByteArray) -> void:
-	if not joined or number!=match_id: return
-	var data = bytes_to_var(packet.decompress_dynamic(524288,FileAccess.COMPRESSION_GZIP))
+func update_world(number: int, serial: int, index: int, last: bool, part: PackedByteArray) -> void:
+	if not joined or number!=match_id or serial<receiving or part.size()>BLOCK_SIZE: return
+	if serial!=receiving:
+		receiving = serial
+		parts_seen = 0
+		assembly.clear()
+	if index!=parts_seen or index>=128: return
+	assembly.append_array(part)
+	parts_seen += 1
+	if not last: return
+	var data = bytes_to_var(assembly.decompress_dynamic(524288,FileAccess.COMPRESSION_GZIP))
 	if not data is Dictionary: return
 	var first := state.is_empty()
 	state = data
@@ -224,15 +259,18 @@ func send_world() -> void:
 		for p in state.players:
 			# Les réglages de simulation restent chez l’hôte.
 			var view := {}
-			for k in ["id","class_id","pos","face","y","roll","dead","hp","max_hp","ambush","progress","wins","level","kills","total","ready"]:
+			for k in ["id","class_id","strike","ult_time","shield","pos","face","y","roll","dead","hp","max_hp","ambush","progress","wins","level","kills","total","ready"]:
 				view[k] = p[k]
 			if p.id==peers[peer]:
-				for k in ["base_hp","xp","offer","token","picked","equipped","evolved","ranks","round_start_xp","charge","spare","cd","choices","rerolls"]:
+				for k in ["energy","base_hp","xp","offer","token","picked","equipped","evolved","ranks","round_start_xp","charge","spare","cd","choices","rerolls"]:
 					view[k] = p[k]
 			else: view.offer = []
 			roster.append(view)
 		packet.players = roster
-		update_world.rpc_id(peer,match_id,var_to_bytes(packet).compress(FileAccess.COMPRESSION_GZIP))
+		var payload = var_to_bytes(packet).compress(FileAccess.COMPRESSION_GZIP)
+		for offset in range(0,payload.size(),BLOCK_SIZE):
+			var end = mini(offset+BLOCK_SIZE,payload.size())
+			update_world.rpc_id(peer,match_id,frame,offset/BLOCK_SIZE,end==payload.size(),payload.slice(offset,end))
 
 func aim_vector() -> Vector2:
 	var cursor = get_viewport().get_mouse_position()
@@ -258,6 +296,7 @@ func _physics_process(delta: float) -> void:
 	if overlay and not online: return
 	if state.number!=last_round: enter()
 	if state.intermission:
+		ultimate = false
 		jump = false
 		roll = false
 		if not joined:
@@ -274,13 +313,16 @@ func _physics_process(delta: float) -> void:
 		c.aim = aim_vector()
 		c.walk = Input.is_key_pressed(KEY_SHIFT)
 		c.mine = Input.is_key_pressed(KEY_F)
+		c.ultimate = ultimate
 		c.jump = jump
 		c.roll = roll
 		c.shoot = not suppress_fire and not ui.over_button() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	ultimate = false
 	jump = false
 	roll = false
 	if joined:
 		if frame%2==0: command.rpc_id(1,match_id,c.move,c.aim,c.shoot,c.walk,c.mine)
+		if c.ultimate: action.rpc_id(1,match_id,"ultimate",0,c.aim)
 		if c.jump: action.rpc_id(1,match_id,"jump",0)
 		if c.roll: action.rpc_id(1,match_id,"roll",0)
 		return

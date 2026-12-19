@@ -1,6 +1,13 @@
 extends "res://arena.gd"
 
 const Classes = preload("res://ffa/classes.gd")
+var fx = preload("res://ffa/spell_fx.gd").new()
+var audio = preload("res://ffa/sounds.gd").new()
+var preview_since := 0.0
+var recorded_victory := false
+var previous_roll := false
+var previous_y := 0.0
+var previous_energy := 0.0
 var boundary: Node3D
 var outfits := []
 const Mage = preload("res://mage.gd")
@@ -21,6 +28,9 @@ static func xyz(v: Vector2, height := 0.0) -> Vector3:
 
 func build(map) -> void:
 	terrain = map
+	add_child(audio)
+	fx.audio = audio
+	add_child(fx)
 	rng.seed = 713
 	light_cavern()
 	carve_floor(false)
@@ -115,14 +125,14 @@ func paving() -> void:
 			for j in count:
 				var u = a.lerp(b,(j+0.007)/count)
 				var v = a.lerp(b,(j+0.993)/count)
-				var base := Color("506583")
-				if row in [6,14,21,23]: base = Color("394e6d")
+				var base := Color("425678")
+				if row in [6,14,21,23]: base = Color("334565")
 				st.set_color(base.darkened(rng.randf_range(0,0.11)))
 				for corner in [u*inner,u*outer,v*outer,u*inner,v*outer,v*inner]:
 					st.add_vertex(xyz(corner,-0.012))
 		for scale_factor in [0.25,0.625,0.875,0.96,1.0]:
 			var width = 0.065 if scale_factor<1 else 0.15
-			st.set_color(Color("eeb865") if scale_factor<1 else Color("69f8ed"))
+			st.set_color(Color("c19057") if scale_factor<1 else Color("69f8ed"))
 			var u = a*scale_factor
 			var v = b*scale_factor
 			for corner in [u-n*width,u,v,u-n*width,v,v-n*width]:
@@ -174,12 +184,20 @@ func build_storm() -> void:
 func dress(i: int, role: int) -> void:
 	if outfits[i]==role: return
 	outfits[i] = role
+	if i==0: preview_since = elapsed
 	var mage = bodies[i]
 	var tint = Classes.LIST[role].color
 	var hat = mage.torso.get_node("Chapeau")
 	hat.visible = role==0 or role==4
 	mage.staff.visible = role==0
 	hat.scale = Vector3.ONE*(0.78 if role==4 else 1.0)
+	for arm in mage.arms:
+		var old = arm.get_node_or_null("Arme")
+		if old:
+			arm.remove_child(old)
+			old.queue_free()
+	var weapon = art.group(mage.arms[0],Vector3(-0.11,-0.22,0.24))
+	weapon.name = "Arme"
 	var suit = mage.torso.get_node_or_null("Tenue")
 	if suit:
 		mage.torso.remove_child(suit)
@@ -191,7 +209,7 @@ func dress(i: int, role: int) -> void:
 	if role==0: return
 	art.tube(suit,Vector3.UP*1.04,0.46,0.445,0.145,tint)
 	if role==4:
-		var bow = art.group(suit,Vector3(-0.49,0.73,0.22))
+		var bow = art.group(weapon,Vector3.ZERO)
 		for signum in [-1,1]:
 			var bow_arm = art.tube(bow,Vector3(0.115,signum*0.32,0),0.045,0.035,0.72,"c07e3c",7)
 			bow_arm.rotation.z = -signum*0.35
@@ -202,7 +220,9 @@ func dress(i: int, role: int) -> void:
 		art.tube(suit,Vector3.UP*1.14,0.435,0.42,0.16,"312044")
 		art.tube(suit,Vector3.UP*1.53,0.442,0.385,0.08,tint)
 		for side in [-1,1]:
-			art.tube(suit,Vector3(side*0.56,0.79,0.26),0.077,0,0.69,"+"+tint,4).rotation.z = -side*0.55
+			var blade = weapon if side<0 else art.group(mage.arms[1],Vector3(0.11,-0.22,0.24))
+			blade.name = "Arme"
+			art.tube(blade,Vector3(side*0.07,0.16,0.02),0.1,0,0.86,"+"+tint,4).rotation.z = -side*0.55
 	else:
 		art.ball(suit,Vector3.UP*1.48,Vector3(0.43,0.37,0.4),coat)
 		art.tube(suit,Vector3.UP*1.4,0.45,0.44,0.095,"ffc95a")
@@ -212,14 +232,18 @@ func dress(i: int, role: int) -> void:
 			art.tube(suit,Vector3(side*0.4,1.69,0),0.134,0,0.46,tint,6).rotation.z = -side*0.62
 		if role==3:
 			for ring in [[0.452,0.30,"e2a249"],[0.39,0.37,coat],[0.20,0.428,tint]]:
-				art.tube(suit,Vector3(-0.38,0.77,ring[1]),ring[0],ring[0],0.09,ring[2],8).rotation.x = PI/2
+				art.tube(weapon,Vector3(0.11,0.04,ring[1]-0.24),ring[0],ring[0],0.09,ring[2],8).rotation.x = PI/2
 		else:
-			var sword = art.group(suit,Vector3(-0.49,0.7,0.24))
+			var sword = art.group(weapon,Vector3.ZERO)
 			sword.rotation.z = 0.4
 			art.tube(sword,Vector3.UP*0.13,0.23,0.205,0.09,"ffad4c",7)
 			art.facets(sword,[[Vector3.UP*0.16,0.102],[Vector3.UP*0.98,0.113],[Vector3.UP*1.22,0.001]],["ffa85c","fff0bb","ff8253"],4)
 
 func menu_view() -> void:
+	fx.reset()
+	$Camera.h_offset = 0.0
+	$Camera.v_offset = 0.0
+	recorded_victory = false
 	boundary.visible = false
 	preview.visible = true
 	for item in bodies+monsters+deposits+bubbles: item.visible = false
@@ -239,10 +263,22 @@ func render_world(state: Dictionary, delta: float, remote: bool) -> void:
 	for i in flames.size(): flames[i].scale.y = 1+0.17*sin(elapsed*13+i)
 	if state.is_empty():
 		for i in motes.size(): motes[i].position.y += delta*sin(elapsed*1.4+i)*0.45
+		if outfits[0]>=0: bodies[0].pose(outfits[0],elapsed,fmod(elapsed-preview_since,5.5),12.0,2.0,false)
 		bodies[0].torso.position.y = -0.86+sin(elapsed*2.7)*0.045
 		bodies[0].pivot.rotation.y = -0.36+0.13*sin(elapsed*1.7)
 		return
 	preview.visible = false
+	fx.paint(state,state.players[follow].pos,self.slot,overview,delta)
+	var local = state.players[self.slot]
+	if local.roll>0 and not previous_roll: audio.play_cue("roll")
+	if local.y>0.08 and previous_y<=0.08: audio.play_cue("jump",-4.0)
+	if local.energy>=100 and previous_energy<100: audio.play_cue("ready")
+	previous_energy = local.energy
+	previous_y = local.y
+	previous_roll = local.roll>0
+	if not state.winners.is_empty() and not recorded_victory:
+		audio.play_cue("victory" if self.slot in state.winners else "fall")
+		recorded_victory = true
 	boundary.visible = state.time>=state.zone_start and not state.intermission
 	boundary.scale = Vector3(state.zone,1,state.zone)
 	for i in 5:
@@ -250,7 +286,7 @@ func render_world(state: Dictionary, delta: float, remote: bool) -> void:
 		var p = state.players[i]
 		dress(i,p.class_id)
 		mage.visible = not p.dead
-		bubbles[i].visible = p.ambush>state.time
+		bubbles[i].visible = p.ambush>state.time and not p.dead
 		if remote and not p.dead:
 			var to := xyz(p.pos,p.y)
 			var difference: float = mage.position.distance_to(to)
@@ -259,6 +295,7 @@ func render_world(state: Dictionary, delta: float, remote: bool) -> void:
 			mage.roll_left = p.roll
 			mage.time += delta
 			mage.animate_body(delta,minf(6.35,difference*17))
+		if not p.dead: mage.pose(p.class_id,state.time,state.time-p.strike,state.time-p.ult_time,state.time-fx.last_hit[i],p.progress>0)
 	for i in deposits.size():
 		deposits[i].visible = i<state.ores.size() and state.ores[i]<=0
 	for i in monsters.size():
@@ -269,9 +306,16 @@ func render_world(state: Dictionary, delta: float, remote: bool) -> void:
 		var shift = loc-m.position
 		if shift.length()>0.03: m.rotation.y = atan2(shift.x,shift.z)
 		m.position = loc if shift.length()>2 else m.position.lerp(loc,1-exp(-30*delta))
-		m.get_child(1).position.y = 0.57+sin(elapsed*5+i)*0.09
+		var head = m.get_child(1)
+		var wind = clampf((state.mobs[i][2]-state.time)/0.45,0,1)
+		var hit = maxf(0,1-(state.time-fx.last_hit[5+i])/0.25)
+		head.position.y = 0.54+absf(sin(elapsed*6+i))*0.16+hit*0.24
+		head.rotation.z = sin(elapsed*6+i)*0.14+hit*0.44
+		head.scale = Vector3(1+wind*0.23,1-wind*0.38-hit*0.23,1+wind*0.23)
 	var focus = xyz(state.players[follow].pos)
 	var target = Vector3(0,178,13) if overview else CAM+focus
+	$Camera.h_offset = fx.punch*sin(elapsed*81) if not overview and not fx.gentle else 0
+	$Camera.v_offset = fx.punch*cos(elapsed*68) if not overview and not fx.gentle else 0
 	$Camera.fov = 36
 	$Camera.position = target if camera_snap else $Camera.position.lerp(target,1-exp(-8*delta))
 	$Camera.look_at($Camera.position-(target if overview else CAM))

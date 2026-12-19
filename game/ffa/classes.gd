@@ -4,19 +4,27 @@ extends RefCounted
 const LIST := [
 	{"name":"Arcaniste","role":"Mage classique","spell":"onde","hp":120,"color":"72eedb",
 	"talent":"Résonance","text":"Chaque troisième Faille libère deux fronts supplémentaires.",
-	"pool":["onde_count","roche","area","onde_damage","foudre","power","haste","jump"]},
+	"pool":["comet","roche","onde_count","prism","foudre","area","onde_damage","power"]},
 	{"name":"Guerrier","role":"Corps à corps","spell":"poing","hp":135,"color":"ff9367",
 	"talent":"Soif de bataille","text":"Chaque coup de Gantelet réussi rend 5 PV, une fois par frappe.",
-	"pool":["poing_range","nova","hp","poing_damage","aura","speed","defense","reserve"]},
+	"pool":["sabre","nova","poing_range","spin","aura","hp","poing_damage","speed"]},
 	{"name":"Assassin","role":"Embuscade","spell":"aiguille","hp":100,"color":"d5a2ff",
 	"talent":"Sortie de l’ombre","text":"Après une roulade, ton prochain Rayon lancé sous 2 s est critique.",
-	"pool":["aiguille_haste","mine","roll","aiguille_damage","foudre","range","speed","reserve"]},
+	"pool":["trident","mine","aiguille_haste","ghost","foudre","roll","aiguille_damage","range"]},
 	{"name":"Bastion","role":"Tank","spell":"egide","hp":160,"color":"8ebdff",
 	"talent":"Mur vivant","text":"Tu subis 10 % de dégâts en moins. Égide repousse tout autour de toi.",
-	"pool":["egide_range","aura","defense","egide_damage","lune","hp","regen","magnet"]},
+	"pool":["quake","aura","egide_range","fort","lune","defense","egide_damage","hp"]},
 	{"name":"Rôdeur","role":"Tir à distance","spell":"disque","hp":115,"color":"b8ed83",
 	"talent":"Tir de traverse","text":"Chaque Palet rebondit une fois de plus et gagne 30 % de dégâts après rebond.",
-	"pool":["disque_count","lune","crit","disque_bounces","mine","range","speed","haste"]}
+	"pool":["split","lune","disque_count","fan","mine","crit","disque_bounces","range"]}
+]
+
+const ULTIMATES := [
+	["Cataclysme","Cinq météores frappent en croix sur ta cible la plus proche. Deux impacts possibles."],
+	["Danse du feu","Trois grands balayages autour de toi en avançant. Approche-toi avant de frapper."],
+	["Étoile noire","Deux éventails de rayons perforants décalés. Oriente le premier à la souris."],
+	["Dôme polaire","Réduit les dégâts des attaques de 65 % pendant 4 s et émet trois vagues de glace."],
+	["Ouragan","Trois spirales de huit palets rebondissants partent dans toutes les directions."]
 ]
 
 static func valid(index: int, picks: Array) -> bool:

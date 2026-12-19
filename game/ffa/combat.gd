@@ -43,10 +43,103 @@ func spawn(p, id: String, at: Vector2, dir: Vector2, v: Dictionary, hits: Dictio
 func puddle(p, v) -> void:
 	spawn(p,"mine",p.pos,Vector2.ZERO,v,{},v.arm,v.radius)
 
+# Les runes et les ultimes utilisent les mêmes collisions et délais que les sorts.
+func gain(p, amount: float) -> void:
+	p.energy = minf(100,p.energy+amount*(1.6 if p.ranks.has("charge") else 1.0))
+
+func charge(p, activating: bool, aim: Vector2) -> void:
+	gain(p,dt*4.5)
+	if p.ranks.has("fort") and now>=p.procs.get("fort",0.0):
+		p.shield = 35.0
+		p.procs.fort = now+9.0
+	if not activating or p.energy<100 or p.dead or p.hp<=0: return
+	p.ult_time = now
+	p.energy = 0.0
+	var factor = (1.0+draft.stat(p,"power")/100.0)*(1.25 if p.ranks.has("charge") else 1.0)
+	var area = 1.0+draft.stat(p,"area")/100.0
+	match p.class_id:
+		0:
+			var foes = nearby(p,19.0)
+			var target = foes.front().pos if not foes.is_empty() else p.pos+aim*6
+			var shared := {}
+			for i in 5:
+				var pos = target if i==0 else target+Vector2.from_angle(PI*i/2)*3.2
+				var v = {"damage":32*factor,"evo":false}
+				var h = spawn(p,"roche",pos,aim,v,{} if i==0 else shared,0.65+0.105*i,3.35*area)
+				h.supernova = true
+		1:
+			for i in 3:
+				var v = {"damage":23*factor,"angle":360,"evo":false}
+				var h = spawn(p,"poing",p.pos,aim,v,{},0.23+i*0.42,4.35*area)
+				h.supernova = true
+		2:
+			for i in 2:
+				var hits := {}
+				for j in 7:
+					var v = {"damage":33*factor,"pierce":999,"windup":0.4+i*0.4,"width":1.45*area,"range":21.0,"evo":false}
+					ray(p,p.pos,aim.rotated((j-3.25+0.5*i)*0.245),v,hits,false,true)
+		3:
+			for i in 3:
+				var v = {"damage":17*factor,"speed":10.0,"slow":40,"evo":false,"push":0.3}
+				var h = spawn(p,"nova",p.pos,aim,v,{},0.25+1.12*i,6.0*area)
+				h.supernova = true
+		4:
+			for i in 3:
+				var hits := {}
+				for j in 8:
+					var v = {"speed":17.0,"damage":19*factor,"evo":false}
+					var h = spawn(p,"disque",p.pos,aim.rotated((j+i/3.0)*PI/4),v,hits,0.3*i,0.46*area)
+					h.left = 2
+					h.limit = 21.0
+					h.supernova = true
+
+func ray(p, at: Vector2, dir: Vector2, v, hits, critical: bool, powered: bool) -> void:
+	var h := spawn(p,"aiguille",at,dir,v,hits,v.windup,v.width/2)
+	h.ambush = critical
+	h.supernova = powered
+	h.length = terrain.trace(at,dir,v.range).distance
+
+func blast(p, at: Vector2, damage: float, radius: float) -> void:
+	var v = {"damage":damage,"speed":10.0,"evo":false}
+	var h = spawn(p,"wave",at,Vector2.ZERO,v,{},0,radius)
+	h.speed = v.speed
+
+func on_impact(h,p,t) -> void:
+	if p.ranks.has("blizzard"):
+		t.slows.append([30,now+1.0])
+	if p.ranks.has("chain") and p.procs.get("chain",0.0)<=now:
+		var nearest = null
+		var distance = 6.0
+		for other in targets:
+			if t.id==other.id or not valid(p,other): continue
+			var d = other.pos.distance_to(t.pos)
+			if d<distance:
+				nearest = other
+				distance = d
+		if nearest!=null:
+			p.procs.chain = now+0.7
+			flash(t.pos,"arc",nearest.pos,0.28)
+			hurt(nearest,roundi(14*armor(nearest)),p.id)
+	if h.kind=="disque" and p.ranks.has("split") and not h.get("fragment",false) and not h.get("supernova",false):
+		var hit_ids = {t.id:now}
+		for i in 5:
+			var shard := spawn(p,"disque",t.pos,h.dir.rotated(i*TAU/5),h.params,hit_ids,0,h.r*0.7)
+			shard.scale = 0.5
+			shard.fragment = true
+			shard.left = 0
+			shard.limit = 6.5
+
 func cast(p, id: String, dir: Vector2) -> bool:
 	var v = draft.params(p,id)
 	var hits := {}
 	var phase := {}
+	if id==p.equipped[0]: p.strike = now
+	if id=="onde" and p.ranks.has("comet"):
+		var group = nearby(p,16)
+		if not group.is_empty(): spawn(p,"roche",group.front().pos,dir,{"damage":12,"evo":false},{},0.68,1.9)
+	if id=="poing" and p.ranks.has("sabre"):
+		var slash = spawn(p,"onde",p.pos,dir,{"speed":14.0,"damage":v.damage*0.6,"evo":false},{},0,1.55)
+		slash.limit = 10.0
 	match id:
 		"onde","disque":
 			if id=="onde" and p.get("class_id",-1)==0:
@@ -61,10 +154,11 @@ func cast(p, id: String, dir: Vector2) -> bool:
 				h.left = v.get("bounces",0)
 				h.limit = v.range
 		"aiguille":
-			var h := spawn(p,id,p.pos,dir,v,hits,v.windup,v.width/2)
-			h.ambush = p.get("ambush",0.0)>now
-			if h.ambush: p.ambush = 0.0
-			h.length = terrain.trace(p.pos,dir,v.range).distance
+			var ambush = p.get("ambush",0.0)>now
+			if ambush: p.ambush = 0.0
+			ray(p,p.pos,dir,v,hits,ambush,false)
+			if p.ranks.has("trident"):
+				for side in [-1,1]: ray(p,p.pos,dir.rotated(side*0.24),v,hits,ambush,false)
 		"poing","egide","nova","aura":
 			spawn(p,id,p.pos,dir,v,hits,v.windup,v.get("range",v.get("radius",0)))
 		"mine":
@@ -91,6 +185,13 @@ func cast(p, id: String, dir: Vector2) -> bool:
 
 func roll_effects(p, before: float) -> void:
 	if before>0 and p.roll==0 and p.get("class_id",-1)==2:
+		if p.ranks.has("ghost"):
+			var foes = nearby(p,16.0)
+			if not foes.is_empty():
+				var v = draft.params(p,"aiguille")
+				var look = p.pos.direction_to(foes[0].pos)
+				flash(p.pos,"ghost",look,v.windup+0.18)
+				ray(p,p.pos,look,v,{},false,true)
 		p.ambush = now+2
 		flash(p.pos,"talent","Embuscade",0.55)
 	if "mine" in p.evolved:
@@ -119,13 +220,36 @@ func hurt(t, amount: int, owner: int, crit := false) -> void:
 		if t.duel==0: t.duel = t.level
 		var source = model.roster[owner]
 		if source.duel==0: source.duel = source.level
+	if t.hp<=0: return
+	if owner>=0:
+		var caster = model.roster[owner]
+		if now>=caster.procs.get("energy",0.0):
+			gain(caster,7.0 if t.id<5 else 4.0)
+			caster.procs.energy = now+0.18
+	if t.id<5 and t.shield>0:
+		var block = mini(amount,int(t.shield))
+		t.shield -= block
+		amount -= block
+		flash(t.pos,"guard",block,0.3)
 	t.hp = maxf(0,t.hp-amount)
+	if t.id<5 and t.hp<=0 and t.ranks.has("phoenix") and not t.procs.has("phoenix"):
+		t.procs.phoenix = true
+		t.hp = 30
+		blast(t,t.pos,26,5)
+		flash(t.pos,"talent","Phénix",0.85)
+	if t.hp<=0 and owner>=0:
+		var killer = model.roster[owner]
+		if killer.ranks.has("eruption"):
+			spawn(killer,"roche",t.pos,Vector2.ZERO,{"damage":24,"evo":false},{},0.4,3.0)
 	t.wounded = now
 	if t.hp<=0: t.killer = owner
-	flash(t.pos,"crit" if crit else "damage",amount)
+	if amount>0: flash(t.pos,"crit" if crit else "damage",amount)
 
 func armor(t) -> float:
-	return 1.0 if t.id>=5 else (1.0-draft.stat(t,"defense")/100.0)*(0.9 if t.get("class_id",-1)==3 else 1.0)
+	if t.id>=5: return 1.0
+	var tank = t.get("class_id",-1)==3
+	var dome = tank and now-t.ult_time<4
+	return (1.0-draft.stat(t,"defense")/100.0)*(0.9 if tank else 1.0)*(0.35 if dome else 1.0)
 
 func hit(h,p,t) -> void:
 	if h.hits.has(t.id) or not valid(p,t): return
@@ -139,11 +263,13 @@ func hit(h,p,t) -> void:
 	var crit: bool = h.get("ambush",false) or (h.bounced and v.evo) or model.rng.randf()*100 < draft.stat(p,"crit")
 	var raw: float = v.damage
 	if h.kind=="disque" and h.bounced and p.get("class_id",-1)==4: raw *= 1.3
-	if h.kind=="poing" and p.get("class_id",-1)==1 and h.hits.size()==1 and p.hp>0:
-		p.hp = minf(p.max_hp,p.hp+5)
-		flash(p.pos,"talent","+5 PV",0.45)
-	if h.kind=="aura" or h.kind=="poing": raw = draft.params(p,h.kind).damage
+	if h.kind=="poing" and p.get("class_id",-1)==1 and h.hits.size()==1 and p.hp>0 and p.hp<p.max_hp:
+		var healed = minf(5,p.max_hp-p.hp)
+		p.hp += healed
+		flash(p.pos,"talent","+%d PV" % ceili(healed),0.45)
+
 	hurt(t,roundi(raw*h.scale*(1.75 if crit else 1.0)*armor(t)),p.id,crit)
+	on_impact(h,p,t)
 	if v.get("slow",0)>0:
 		t.slows.append([v.slow,now+(0.7 if h.kind in ["mine","egide"] else 0.6)])
 	if v.get("push",0)>0:
@@ -222,7 +348,9 @@ func project(h,p) -> bool:
 func resolve(h,p) -> bool:
 	h.age += dt
 	var v = h.params
-	if h.kind in ["onde","disque"]: return project(h,p)
+	if h.kind in ["onde","disque"]:
+		if h.age<h.wait: return true
+		return project(h,p)
 	if h.kind in ["poing","egide","aura","nova"]: h.pos = p.pos
 	if h.age<h.wait: return true
 	if h.kind=="aiguille":
@@ -257,11 +385,12 @@ func resolve(h,p) -> bool:
 				if t.y>0.65: continue
 			"poing","egide","aura":
 				if not contact(p,t): continue
-				if h.kind=="poing" and absf(h.dir.angle_to(t.pos-h.pos))>deg_to_rad(v.angle/2): continue
+				if h.kind=="poing" and v.angle<360 and absf(h.dir.angle_to(t.pos-h.pos))>deg_to_rad(v.angle/2): continue
 		hit(h,p,t)
 	if h.kind=="mine": return h.age < v.duration+v.arm
 	if h.kind=="wave": return h.age*h.speed<h.r
 	flash(h.pos,h.kind,h.r,0.28)
+	if h.kind=="egide" and p.ranks.has("quake"): blast(p,p.pos,v.damage*0.5,6.0)
 	if h.kind=="roche" and v.evo:
 		var wave := spawn(p,"wave",h.pos,h.dir,v,h.phase,0,5)
 		wave.speed = 6.0
@@ -277,6 +406,8 @@ func advance() -> void:
 func visuals() -> Array:
 	var out := []
 	for h in hazards:
+		if h.kind=="disque" and h.age<h.wait: continue
+		var charged = h.back or h.bounced or h.get("supernova",false) or h.get("ambush",false) or h.params.evo
 		out.append([h.owner,h.kind,h.pos,h.dir,h.r,clampf(h.age/maxf(h.wait,0.01),0,1),
-			h.get("length",h.params.get("angle",0)),h.age*h.get("speed",0)])
+			h.get("length",h.params.get("angle",0)),h.age*h.get("speed",0),charged])
 	return out

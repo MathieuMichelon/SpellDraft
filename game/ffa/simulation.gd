@@ -6,6 +6,8 @@ const Terrain = preload("res://ffa/terrain.gd")
 const Combat = preload("res://ffa/combat.gd")
 const Classes = preload("res://ffa/classes.gd")
 var networked := false
+var practice := false
+const TARGETS = [Vector2(0,2),Vector2(-2.2,0),Vector2(0,-2.8),Vector2(2.4,0),Vector2(4.5,-4.7)]
 var break_left := 0.0
 var zone_tick := 0.0
 var model = Round.new()
@@ -51,7 +53,7 @@ func _init(nodes: Array, loadouts: Array, robots: Array, ores: bool, monsters: b
 	combat = Combat.new(model,draft,terrain,mobs)
 
 static func neutral() -> Dictionary:
-	return {"move":Vector2.ZERO,"aim":Vector2.UP,"shoot":false,"walk":false,"mine":false,"jump":false,"roll":false}
+	return {"move":Vector2.ZERO,"aim":Vector2.UP,"shoot":false,"walk":false,"mine":false,"jump":false,"roll":false,"ultimate":false}
 
 func revive(p) -> void:
 	var body = bodies[p.id]
@@ -75,6 +77,11 @@ func revive(p) -> void:
 	p.storm = 0
 	p.combo = 0
 	p.ambush = 0.0
+	p.procs.clear()
+	p.strike = -10.0
+	p.ult_time = -10.0
+	p.shield = 0.0
+	p.energy = 60.0
 	p.killer = -1
 	body.position = Vector3(p.pos.x,0,p.pos.y)
 	body.facing = Vector3(p.face.x,0,p.face.y)
@@ -204,6 +211,7 @@ func think(p) -> Dictionary:
 			var lead = (target.pos-target.prev).limit_length(0.13)*60*minf(delay,0.55)
 			cmd.aim = p.pos.direction_to(target.pos+lead).rotated(sin(now*2+p.id)*0.033)
 			cmd.shoot = true
+			cmd.ultimate = target.id<5 and dist<([16,4,16,6,9][p.class_id])
 			if dist<minf(9,reach*0.82):
 				cmd.move = aim.orthogonal()*signf(sin(now+p.id))
 			if reach>6 and dist<5.5 and target.id<5:
@@ -212,7 +220,10 @@ func think(p) -> Dictionary:
 					cmd.roll = true
 			if weapon=="aiguille" and (cmd.roll or p.roll>0): cmd.shoot = false
 		if dist<3.0 and model.rng.randf()<0.008: cmd.jump = true
-		if dist>7 and model.rng.randf()<0.004: cmd.roll = true
+		if reach<=6 and target.id<5 and dist>reach and dist<7.0 and p.charge<=0:
+			cmd.move = aim
+			cmd.roll = true
+		elif dist>7 and model.rng.randf()<0.004: cmd.roll = true
 	if cmd.mine: cmd.move = Vector2.ZERO
 	if p.pos.length()>maxf(0.7,model.zone()-1.8):
 		cmd.mine = false
@@ -234,11 +245,16 @@ func move_player(p, delta: float) -> void:
 	cmd.jump = false
 	cmd.roll = false
 	var before = p.roll
+	var altitude = p.y
 	var direction = Vector3(cmd.move.x,0,cmd.move.y)
 	body.step(delta,direction,cmd.walk)
 	p.prev = p.pos
 	p.pos = Vector2(body.position.x,body.position.z)
 	p.y = body.position.y
+	if p.ranks.has("crater") and altitude>0 and p.y<=0.001 and p.procs.get("jump",false):
+		combat.blast(p,p.pos,16,4)
+		p.procs.jump = false
+	if p.y>0.5: p.procs.jump = true
 	p.roll = body.roll_left
 	p.charge = body.cooldown
 	p.spare = body.extra_charge
@@ -261,6 +277,7 @@ func settle(delta: float) -> void:
 		extract(p,delta)
 		if p.hp<=0:
 			batch[p.id] = p.killer
+			combat.flash(p.pos,"fall",p.id,0.85)
 			controls[p.id] = neutral()
 			p.mining = -1
 			p.progress = 0.0
@@ -329,6 +346,28 @@ func next_round() -> void:
 		m.target = -1
 	combat.begin(0.0)
 
+func make_training_room() -> void:
+	practice = true
+	countdown = 0
+	rule.finish_s = 99999999.0
+	rule.zone_start = 100000000.0
+	rule.zone_end = rule.zone_start+1.0
+	for p in model.roster:
+		p.energy = 100.0
+		p.pos = TARGETS[p.id]
+		p.prev = p.pos
+		body_at_target(p)
+		if p.id>0:
+			p.max_hp = 240.0
+			p.hp = p.max_hp
+
+func body_at_target(p) -> void:
+	var body = bodies[p.id]
+	body.position = Vector3(p.pos.x,0,p.pos.y)
+	p.face = Vector2.UP if p.id==0 else p.pos.direction_to(TARGETS[0])
+	body.facing = Vector3(p.face.x,0,p.face.y)
+	body.pivot.rotation.y = atan2(p.face.x,p.face.y)
+
 func tick(delta: float) -> void:
 	if model.ended: return
 	if model.round_over:
@@ -347,9 +386,25 @@ func tick(delta: float) -> void:
 		if not p.dead: move_player(p,delta)
 	for m in mobs: move_monster(m,delta)
 	for p in model.roster:
+		if practice and p.id>0: continue
 		if not p.dead:
-			combat.tick_spells(p,controls[p.id].shoot,controls[p.id].aim)
+			var cmd = controls[p.id]
+			if practice: p.energy = clampf((now-p.ult_time)*100/2.5,0,100)
+			combat.charge(p,cmd.ultimate,cmd.get("ult_aim",cmd.aim))
+			cmd.erase("ult_aim")
+			cmd.ultimate = false
+			combat.tick_spells(p,cmd.shoot,cmd.aim)
 	combat.advance()
+	if practice:
+		for q in model.roster.slice(1):
+			if q.hp<=0 or (now-q.wounded>=3 and (q.hp<q.max_hp or q.pos!=TARGETS[q.id])):
+				if q.hp<=0: combat.flash(q.pos,"fall",q.id,0.85)
+				q.hp = q.max_hp
+				q.pos = TARGETS[q.id]
+				q.prev = q.pos
+				q.lock.clear()
+				body_at_target(q)
+		return
 	if now>=rule.zone_start and now>=zone_tick:
 		zone_tick = now+0.5
 		for p in model.roster:

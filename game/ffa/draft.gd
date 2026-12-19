@@ -10,6 +10,7 @@ var serial := 0
 func _init(catalog: Dictionary, match_seed: int) -> void:
 	data = catalog
 	rng.seed = match_seed
+	for rune in data.runes: cards[rune.id] = rune
 	for stat in data.stats:
 		cards[stat.id] = stat
 	for spell in data.spells:
@@ -35,6 +36,11 @@ func setup(p, main: String) -> void:
 	p.cd[main] = 0.0
 	p.storm = 0
 	p.evolved = []
+	p.strike = -10.0
+	p.ult_time = -10.0
+	p.energy = 60.0
+	p.shield = 0.0
+	p.procs = {}
 
 func stat(p, id: String) -> float:
 	return p.ranks.get(id,0)*cards[id].step
@@ -57,6 +63,15 @@ func params(p, id: String) -> Dictionary:
 			v[key] *= 1+stat(p,"area")/100
 	if id=="egide": v.range *= 1+stat(p,"area")/100
 	if id=="disque" and p.get("class_id",-1)==4: v.bounces += 1
+	if id=="onde" and p.ranks.has("prism"):
+		v.count += 2
+		v.width *= 1.3
+	if id=="poing" and p.ranks.has("spin"):
+		v.angle = 360
+		v.range += 1
+	if id=="disque" and p.ranks.has("fan"):
+		v.bounces += 1
+		v.count += 2
 	if "range" in v:
 		v.range *= 1+stat(p,"range")/100
 	if v.evo:
@@ -124,6 +139,16 @@ func deal(p) -> void:
 		offer.append(pick(local+general))
 		local.erase(offer.back())
 		general.erase(offer.back())
+	# Une rune accessible dès le premier niveau, puis un choix sur deux.
+	if p.picked%2==0 and p.has("class_id"):
+		var rare := []
+		for rune in data.runes:
+			if int(rune.role) in [-1,p.class_id] and not p.ranks.has(rune.id): rare.append(rune.id)
+		if not rare.is_empty():
+			if offer.size()>=3 and stat(p,"luck")==0:
+				if p.queue.is_empty(): offer.remove_at(1)
+				else: offer.remove_at(0)
+			offer.append(pick(rare))
 	var remaining = local+general+fresh
 	while offer.size()<3+int(stat(p,"luck")) and not remaining.is_empty():
 		offer.append(remaining.pop_at(rng.randi_range(0,remaining.size()-1)))
